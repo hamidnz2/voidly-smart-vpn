@@ -19,6 +19,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+      - name: Verify Robolectric Android 14 runtime
+        run: |
+          version=14-robolectric-10818077-i7
+          dir=org/robolectric/android-all-instrumented/$version
+          jar=android-all-instrumented-$version.jar
+          mkdir -p "$HOME/.m2/repository/$dir"
+          cd "$HOME/.m2/repository/$dir"
+          for host in maven-central.storage-download.googleapis.com repo.maven.apache.org repo1.maven.org; do
+            if curl -fsSL --retry 2 "https://$host/maven2/$dir/$jar" -o "$jar" && echo "3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701  $jar" | sha256sum -c; then exit 0; fi
+          done
+          exit 1
       - run: bash ci/build.sh
       - uses: actions/upload-artifact@v4
         with:
