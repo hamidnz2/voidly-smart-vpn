@@ -13,7 +13,7 @@ jobs:
       - name: Verify and unpack source on runner
         if: hashFiles('gradlew') == ''
         run: |
-          echo 'ccb6c03200c03358e7269ad26d391d0272ab0466571985974792695682f8df78  android-source.zip' | sha256sum --check
+          echo '2bcce69a4a6853156fea9237e943f1e2268a61e8b18ecd01eb4bbea799d86b52  android-source.zip' | sha256sum --check
           unzip -q android-source.zip
       - uses: actions/setup-java@v4
         with:
