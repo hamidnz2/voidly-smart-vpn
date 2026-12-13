@@ -91,7 +91,14 @@ jobs:
             if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
               echo "Emulator booted"
               adb devices
-              bash ci/emulator.sh
+              if ! bash ci/emulator.sh; then
+                # Only allow class names, source positions and native signal numbers.
+                # Never print logcat messages, network parameters or profile material.
+                adb logcat -d -b crash -v raw | grep -Eo \
+                  '([A-Za-z0-9_$.]+\.(java|kt):[0-9]+)|([a-zA-Z0-9_$.]+(Exception|Error))|signal [0-9]+|lib(am|wg)-go\.so' \
+                  | head -80 || true
+                exit 1
+              fi
               exit 0
             fi
             sleep 2
