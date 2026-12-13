@@ -1,0 +1,87 @@
+package com.voidlysmart
+
+import android.content.Intent
+import android.net.VpnService
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.wireguard.crypto.KeyPair
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+
+/** Disposable CI emulator only. The runner receives just the client PUBLIC key. */
+@RunWith(AndroidJUnit4::class)
+class HandshakeTest {
+    @Test fun sessionAndTraffic() {
+        val server = InstrumentationRegistry.getArguments().getString("peer")
+        assumeTrue(server != null)
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val app = inst.targetContext.applicationContext as SmartApp
+        val activity = inst.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val pair = KeyPair()
+        val pub = File(app.filesDir, "ci-client.pub")
+        val previous = app.settings.value
+        val repo = app.repository
+        val service = Intent(app, TunnelService::class.java)
+        try {
+            assertNull(VpnService.prepare(app))
+            pub.writeText(pair.publicKey.toBase64())
+            runBlocking(Dispatchers.IO) {
+                for (useAwg in listOf(false, true)) {
+                    // AWG client mode with junk packets only uses standard WG packet headers.
+                    val extra = if (useAwg) "Jc = 2\nJmin = 48\nJmax = 64" else ""
+                    val profile = """
+                        [Interface]
+                        PrivateKey = ${pair.privateKey.toBase64()}
+                        Address = 192.0.2.2/32
+                        DNS = 192.0.2.1
+                        $extra
+                        [Peer]
+                        PublicKey = $server
+                        Endpoint = 10.0.2.2:50128
+                        AllowedIPs = 0.0.0.0/0
+                        PersistentKeepalive = 2
+                    """.trimIndent()
+                    val row = repo.add(profile, "CI").single()
+                    try {
+                        app.change { Settings(selected = row.id, awg = useAwg, reconnect = false,
+                            mode = Split.Include, apps = setOf(app.packageName)) }
+                        app.startForegroundService(service)
+                        val result = withTimeout(35000) {
+                            Session.current.first { it.phase == Phase.Failed || it.phase == Phase.Connected }
+                        }
+                        assertEquals("Session error ${result.problem}", Phase.Connected, result.phase)
+                        assertTrue(result.counters!!.handshake > 0)
+                        DatagramSocket().use { socket ->
+                            socket.soTimeout = 5000
+                            socket.connect(InetAddress.getByName("192.0.2.1"), 50129)
+                            val nonce = UUID.randomUUID().toString().toByteArray()
+                            socket.send(DatagramPacket(nonce, nonce.size))
+                            val response = DatagramPacket(ByteArray(128), 128)
+                            socket.receive(response)
+                            assertArrayEquals(nonce, response.data.copyOf(response.length))
+                        }
+                        withTimeout(10000) { Session.current.first { (it.counters?.rx ?: 0) > 0 } }
+                    } finally {
+                        app.startService(Intent(service).setAction(TunnelService.STOP))
+                        withTimeout(10000) { Session.current.first { !it.busy } }
+                        repo.remove(row)
+                        delay(1500)
+                    }
+                }
+            }
+        } finally {
+            pub.delete()
+            app.change { previous }
+            inst.runOnMainSync { activity.finish() }
+        }
+    }
+}
