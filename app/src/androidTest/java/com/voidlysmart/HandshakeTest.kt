@@ -58,7 +58,9 @@ class HandshakeTest {
                         val result = withTimeout(35000) {
                             Session.current.first { it.phase == Phase.Failed || it.phase == Phase.Connected }
                         }
-                        assertEquals("Session error ${result.problem}", Phase.Connected, result.phase)
+                        val engine = if (useAwg) "AmneziaWG" else "WireGuard"
+                        assertEquals("$engine session ${result.problem} ${Session.lastFault.orEmpty()}",
+                            Phase.Connected, result.phase)
                         assertTrue(result.counters!!.handshake > 0)
                         DatagramSocket().use { socket ->
                             socket.soTimeout = 5000
@@ -70,6 +72,9 @@ class HandshakeTest {
                             assertArrayEquals(nonce, response.data.copyOf(response.length))
                         }
                         withTimeout(10000) { Session.current.first { (it.counters?.rx ?: 0) > 0 } }
+                        inst.sendStatus(0, android.os.Bundle().apply {
+                            putString("stream", "$engine handshake and UDP echo verified\n")
+                        })
                     } finally {
                         app.startService(Intent(service).setAction(TunnelService.STOP))
                         withTimeout(10000) { Session.current.first { !it.busy } }

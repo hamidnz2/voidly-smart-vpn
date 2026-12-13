@@ -1,4 +1,6 @@
-# Voidly Smart VPN · 0.2.0 debug
+# Voidly Smart VPN · 0.3.0 debug
+
+[نقشهٔ معماری و آزمون‌ها](docs/ARCHITECTURE_FA.md) · [راهنمای فارسی ادامه با مدل سبک‌تر](docs/HANDOFF_FA.md)
 
 Native Kotlin and Compose client for Android 8+. This independent project is a development build. Do not rely on it for leak protection. There is no always-on mode or kill switch. During teardown, failure and retry the device can route traffic outside the VPN.
 

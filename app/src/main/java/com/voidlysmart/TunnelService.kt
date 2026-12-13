@@ -31,6 +31,7 @@ class TunnelService : Service() {
         if (running?.isCompleted == false) return START_NOT_STICKY
         stopping = false
         stopFailed = false
+        Session.clearFault()
         val settings = app.settings.value
         try {
             startForeground(17, notification(Phase.Connecting))
@@ -46,8 +47,8 @@ class TunnelService : Service() {
                 failure = withContext(Dispatchers.IO) { runSession(settings) }
             } catch (_: CancellationException) {
                 // The attempt's finally block closes the native backend before IO returns.
-            } catch (_: LinkageError) { failure = Problem.Backend }
-            catch (_: Exception) { failure = Problem.Backend }
+            } catch (e: LinkageError) { failure = Session.fault(e) }
+            catch (e: Exception) { failure = Session.fault(e) }
             finally {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 when {
@@ -102,21 +103,14 @@ class TunnelService : Service() {
             val installed = launcherApps(this).map { it.pkg }.toSet()
             if (!installed.containsAll(settings.apps)) return Problem.MissingApps
         }
-        val candidates = order(repo.dao.observe().first(), settings)
-        val first = candidates.firstOrNull() ?: return Problem.NoServer
+        val recovery = Recovery(settings)
+        val first = repo.dao.get(settings.selected) ?: return Problem.NoServer
         if (first.awg && !settings.awg) return Problem.DisabledAwg
         var last = Problem.Network
         var attempted = false
-        val refreshed = mutableSetOf<String>()
-        var round = 0
         while (true) {
-            val rows = if (round == 0) candidates else {
-                val current = repo.dao.observe().first()
-                val choice = current.firstOrNull { it.id == settings.selected }
-                    ?: current.firstOrNull { it.source != null && it.source == first.source && (!it.awg || settings.awg) }
-                    ?: return last
-                order(current, settings.copy(selected = choice.id))
-            }
+            val rows = recovery.candidates(repo.dao.observe().first())
+            if (rows.isEmpty()) return if (attempted) last else Problem.NoServer
             for (candidate in rows) {
                 currentCoroutineContext().ensureActive()
                 val row = repo.dao.get(candidate.id) ?: continue
@@ -128,28 +122,25 @@ class TunnelService : Service() {
                 }
                 attempted = true
                 val profile = try { repo.read(row) } catch (_: Exception) { return Problem.Profile }
-                last = attempt(row, profile, settings)
+                var connectedAt: Long? = null
+                last = attempt(row, profile, settings) { connectedAt = SystemClock.elapsedRealtime() }
                 currentCoroutineContext().ensureActive()
                 if (!permitted()) return Problem.Permission
-                if (last == Problem.Stop || last == Problem.Dns || last == Problem.Permission) return last
+                val duration = connectedAt?.let { SystemClock.elapsedRealtime() - it } ?: 0L
+                val recoverable = recovery.onFailure(row.id, last, duration)
+                if (!recoverable && last != Problem.Lost) return last
+                if (recoverable) publish(Status(Phase.Reconnecting, row.id, last))
                 repo.dao.health(row.id, true, row.secret)
-                if (row.source != null && settings.refresh && refreshed.add(row.source)) {
-                    publish(Status(Phase.Reconnecting, row.id, last))
+                if (!recoverable) return last
+                if (row.source != null && recovery.shouldRefresh(row.source)) {
                     repo.refresh(row.source)
                 }
-                if (last == Problem.Lost) {
-                    if (!settings.reconnect) return last
-                    round = 0
-                    refreshed.clear()
-                }
             }
-            if (!settings.reconnect || ++round >= 3) return last
-            publish(Status(Phase.Reconnecting, first.id, last))
-            delay(2500L * round)
+            delay(recovery.nextDelayMs() ?: return last)
         }
     }
 
-    private suspend fun attempt(row: Server, profile: Profile, settings: Settings): Problem {
+    private suspend fun attempt(row: Server, profile: Profile, settings: Settings, onVerified: () -> Unit): Problem {
         val address = try { InetAddress.getByName(profile.host).hostAddress!! }
         catch (_: Exception) { return Problem.Network }
         val text = try { profile.render(settings, address) }
@@ -158,6 +149,9 @@ class TunnelService : Service() {
         if (!permitted()) return Problem.Permission
         val engine: TunnelEngine = if (profile.awg) AwgEngine(applicationContext) else WireGuardEngine(applicationContext)
         try {
+            applicationContext.prepareEngineService(profile.awg)
+            currentCoroutineContext().ensureActive()
+            if (!permitted()) return Problem.Permission
             val startWall = System.currentTimeMillis()
             engine.start(text)
             val start = SystemClock.elapsedRealtime()
@@ -173,6 +167,7 @@ class TunnelService : Service() {
                     Check.Waiting -> delay(400)
                     Check.Verified -> {
                         if (!verified) {
+                            onVerified()
                             repo.dao.health(row.id, false, row.secret)
                             app.change { it.copy(selected = row.id) }
                             verified = true
@@ -183,7 +178,7 @@ class TunnelService : Service() {
                 }
             }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { return Problem.Backend }
+        catch (e: Exception) { return Session.fault(e) }
         finally {
             try { engine.close() } catch (_: Exception) { stopFailed = true; return Problem.Stop }
         }

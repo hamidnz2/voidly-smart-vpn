@@ -1,6 +1,7 @@
 package com.voidlysmart
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class Phase { Disconnected, Connecting, Connected, Failed, Reconnecting, Disconnecting }
@@ -18,13 +19,38 @@ data class Status(
 data class Event(val at: Long, val phase: Phase, val problem: Problem?)
 
 object Session {
-    val current = MutableStateFlow(Status())
-    val events = MutableStateFlow<List<Event>>(emptyList())
+    // Keep exception messages, causes, arguments and packet data out of diagnostics.
+    @Volatile internal var lastFault: String? = null
+        private set
+    internal fun clearFault() { lastFault = null }
+    internal fun fault(error: Throwable): Problem {
+        val reason = when (error) {
+            is com.wireguard.android.backend.BackendException -> error.reason.name
+            is org.amnezia.awg.backend.BackendException -> error.reason.name
+            else -> null
+        }
+        val where = error.stackTrace.take(4).joinToString(" ") { "${it.fileName}#${it.lineNumber}" }
+        lastFault = "${error.javaClass.simpleName} ${reason.orEmpty()} $where"
+        return when (reason) {
+            "VPN_NOT_AUTHORIZED" -> Problem.Permission
+            "DNS_RESOLUTION_FAILURE" -> Problem.Network
+            "TUNNEL_MISSING_CONFIG" -> Problem.Profile
+            else -> Problem.Backend
+        }
+    }
+    private val statusFlow = MutableStateFlow(Status())
+    private val history = MutableStateFlow<List<Event>>(emptyList())
+    val current = statusFlow.asStateFlow()
+    val events = history.asStateFlow()
+    fun clearHistory() { history.value = emptyList() }
+    @Synchronized fun clearFailure() {
+        if (current.value.phase == Phase.Failed) publish(Status())
+    }
     @Synchronized fun publish(status: Status) {
         val prev = current.value
-        current.value = status
+        statusFlow.value = status
         if (prev.phase != status.phase || prev.problem != status.problem || prev.id != status.id) {
-            events.update { (listOf(Event(System.currentTimeMillis(), status.phase, status.problem)) + it).take(100) }
+            history.update { (listOf(Event(System.currentTimeMillis(), status.phase, status.problem)) + it).take(100) }
         }
     }
     fun fail(problem: Problem) = publish(Status(Phase.Failed, problem = problem))
@@ -45,6 +71,5 @@ fun verify(stats: Counters?, startWall: Long, elapsed: Long, now: Long, connecte
 fun order(rows: List<Server>, s: Settings): List<Server> {
     val first = rows.firstOrNull { it.id == s.selected } ?: return emptyList()
     if (!s.failover || (first.awg && !s.awg)) return listOf(first)
-    return listOf(first) + rows.filter { it.id != first.id && (!it.awg || s.awg) }
-        .sortedWith(compareBy<Server> { it.failed }.thenBy { !it.favorite }.thenBy { it.latency ?: Long.MAX_VALUE })
+    return listOf(first) + alternatives(rows.filter { it.id != first.id }, s)
 }

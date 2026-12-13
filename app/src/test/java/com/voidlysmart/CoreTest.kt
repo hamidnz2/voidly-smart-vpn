@@ -23,6 +23,17 @@ internal fun profile(publicKey: String = randomKey(), extra: String = "") = """
 """.trimIndent()
 
 class CoreTest {
+    @Test fun diagnosticsIgnoreMessageArgumentsAndNestedCauses() {
+        val secret = randomKey()
+        val details = com.wireguard.android.backend.BackendException(
+            com.wireguard.android.backend.BackendException.Reason.DNS_RESOLUTION_FAILURE, secret)
+        details.initCause(IllegalArgumentException(secret))
+        assertEquals(Problem.Network, Session.fault(details))
+        assertFalse(Session.lastFault!!.contains(secret))
+        assertEquals(Problem.Backend, Session.fault(IllegalStateException(secret)))
+        assertFalse(Session.lastFault!!.contains(secret))
+        Session.clearFault()
+    }
     private fun rejects(block: () -> Unit) = assertThrows(Exception::class.java, block)
 
     @Test fun batchFilesAndEncodedSubscription() {

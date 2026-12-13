@@ -71,7 +71,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                     }
                     Column(Modifier.weight(1f).clickable(enabled) {
                         app.change { it.copy(selected = row.id) }
-                        if (!Session.current.value.busy) Session.publish(Status())
+                        Session.clearFailure()
                         home()
                     }.padding(vertical = 12.dp)) {
                         Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)

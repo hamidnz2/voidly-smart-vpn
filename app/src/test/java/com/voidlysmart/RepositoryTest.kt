@@ -30,10 +30,22 @@ class RepositoryTest {
             val source = first.source!!
             assertFalse(repo.dao.feed(source)!!.url.decodeToString().contains("secret"))
             repo.dao.star(first.id)
+            repo.dao.health(first.id, true, first.secret)
+            repo.dao.latency(first.id, 72, first.secret)
+            assertTrue(repo.refresh(source))
+            val unchanged = repo.dao.get(first.id)!!
+            assertTrue(unchanged.failed)
+            assertTrue(unchanged.favorite)
+            assertEquals(72L, unchanged.latency)
+            assertArrayEquals(first.secret, unchanged.secret)
             response = profile(b) + "\n" + profile(a)
             assertTrue(repo.refresh(source))
             val updated = repo.dao.get(first.id)!!
             assertTrue(updated.favorite)
+            assertFalse(updated.failed)
+            assertNull(updated.latency)
+            repo.dao.health(first.id, true, first.secret)
+            assertFalse(repo.dao.get(first.id)!!.failed)
             assertTrue(repo.read(updated).identity == a)
             response = profile(b) + "\n[Interface]\ninvalid"
             assertFalse(repo.refresh(source))

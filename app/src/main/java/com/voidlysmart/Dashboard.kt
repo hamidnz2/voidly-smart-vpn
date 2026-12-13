@@ -272,7 +272,7 @@ private fun Events() {
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Hint(tr(R.string.log_note)) }
         if (events.isEmpty()) item { Text(tr(R.string.empty_log)) }
-        else item { TextButton(onClick = { Session.events.value = emptyList() }) { Text(tr(R.string.clear)) } }
+        else item { TextButton(onClick = Session::clearHistory) { Text(tr(R.string.clear)) } }
         items(events) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
