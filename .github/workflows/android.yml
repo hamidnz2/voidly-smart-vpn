@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -38,10 +38,55 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
-      - run: bash ci/device.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Instrumentation
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            ci/emulator.sh
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Android-reports
           path: app/build/reports/
           retention-days: 14
+  device:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Instrumentation
+      - name: Run Android integration tests
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends wireguard-tools acl libpulse0
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          image='system-images;android-34;default;x86_64'
+          sdkmanager --install emulator "$image" > "$RUNNER_TEMP/sdk-setup.log" || { tail "$RUNNER_TEMP/sdk-setup.log"; exit 1; }
+          echo no | avdmanager create avd --force --name voidly-ci --package "$image"
+          df -h /home
+          emulator -accel-check
+          adb start-server
+          emulator -avd voidly-ci -no-window -no-boot-anim -no-audio -no-snapshot -gpu swiftshader -camera-back none -cores 2 -memory 2048 -partition-size 1536 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'adb emu kill || true' EXIT
+          for i in {1..120}; do
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              echo "Emulator booted"
+              adb devices
+              bash ci/emulator.sh
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -70 "$RUNNER_TEMP/emulator.log"
+          exit 1
