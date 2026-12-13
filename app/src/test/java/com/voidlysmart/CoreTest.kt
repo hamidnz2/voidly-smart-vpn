@@ -94,6 +94,19 @@ class CoreTest {
         assertEquals("192.0.2.1", parsed.peers.single().endpoint.get().host)
     }
 
+    @Test fun awgHeadersAreCompleteAndUnambiguousBeforeNativeStartup() {
+        fun config(fields: String) = Profile.batch(profile(extra = fields)).single().render()
+        val text = config("Jc = 2\nJmin = 48\nJmax = 64")
+        val native = AwgConfig.parse(text.byteInputStream()).getInterface().toAwgQuickString(false)
+        for (i in 1..4) assertTrue(native.lines().contains("H$i = $i"))
+        assertFalse(config("").contains("H1 = "))
+        val custom = "H1 = 10-20\nH2 = 21\nH3 = 30-45\nH4 = 4294967295"
+        assertTrue(config(custom).contains("H1 = 10-20"))
+        for (invalid in listOf("H1 = 1", "Jc = 5", custom.replace("21", "20"),
+            custom.replace("10-20", "20-10"), custom.replace("4294967295", "4294967296"),
+            custom.replace("21", "invalid"))) rejects { config(invalid) }
+    }
+
     @Test fun safeUrls() {
         assertEquals("https://raw.githubusercontent.com/u/r/main/f.conf", sourceUrl("https://github.com/u/r/blob/main/f.conf"))
         assertEquals("https://host.example/path?token=test", sourceUrl("https://host.example/path?token=test"))

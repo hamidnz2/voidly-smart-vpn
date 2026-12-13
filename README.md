@@ -28,6 +28,8 @@ Actions builds the APK, verifies its signature and alignment and uploads it with
 
 ## Voidly integration
 
+For AWG profiles without any H fields the parser supplies the [documented standard header values](https://docs.amnezia.org/documentation/amnezia-wg/). [Partial compatibility settings can cause native startup failures](https://github.com/wgtunnel/android/issues/1117). If you provide custom headers, include all four non-overlapping values or ranges. A positive Jc needs positive Jmin and Jmax. AWG 3.1-only fields are unsupported.
+
 The [generator](https://voidly.ai/vpn) and [setup guide](https://voidly.ai/vpn/guide) describe manual seven-day profiles. On 13 December 2026 inspection of the public generator bundle showed region retrieval and a session request carrying a locally derived client public key. I found no documented public configuration issuance or renewal contract in the [developer documentation](https://voidly.ai/api-docs). The app does not call those site-internal routes. Use the official generator and import the downloaded file. The optional region check uses only the [documented read-only endpoint](https://voidly.ai/vpn/agents) and hides expired results. It describes the provider’s node health, not the device tunnel.
 
 ## Privacy and release checks

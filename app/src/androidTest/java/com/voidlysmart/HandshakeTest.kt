@@ -36,6 +36,8 @@ class HandshakeTest {
             pub.writeText(pair.publicKey.toBase64())
             runBlocking(Dispatchers.IO) {
                 for (useAwg in listOf(false, true)) {
+                    val engine = if (useAwg) "AmneziaWG" else "WireGuard"
+                    inst.sendStatus(0, android.os.Bundle().apply { putString("stream", "Starting $engine\n") })
                     // AWG client mode with junk packets only uses standard WG packet headers.
                     val extra = if (useAwg) "Jc = 2\nJmin = 48\nJmax = 64" else ""
                     val profile = """
@@ -58,7 +60,6 @@ class HandshakeTest {
                         val result = withTimeout(35000) {
                             Session.current.first { it.phase == Phase.Failed || it.phase == Phase.Connected }
                         }
-                        val engine = if (useAwg) "AmneziaWG" else "WireGuard"
                         assertEquals("$engine session ${result.problem} ${Session.lastFault.orEmpty()}",
                             Phase.Connected, result.phase)
                         assertTrue(result.counters!!.handshake > 0)
@@ -81,6 +82,8 @@ class HandshakeTest {
                         repo.remove(row)
                         delay(1500)
                     }
+                    assertEquals(Phase.Disconnected, Session.current.value.phase)
+                    inst.sendStatus(0, android.os.Bundle().apply { putString("stream", "$engine stopped\n") })
                 }
             }
         } finally {

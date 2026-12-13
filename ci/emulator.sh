@@ -37,5 +37,11 @@ for _ in {1..120}; do
     sleep .25
 done
 wait "$pid"
-cat "$RUNNER_TEMP/peer.txt"
+# Report only test milestones and bounded error codes. Never echo arbitrary native errors.
+grep -Eo '(Starting (WireGuard|AmneziaWG)|(AmneziaWG|WireGuard) (handshake and UDP echo verified|stopped)|Process crashed|OK \(1 test\)|[A-Za-z0-9_.]+(Error|Exception)|[a-zA-Z]+\.kt:[0-9]+|session [A-Za-z]+|[A-Z]+(_[A-Z]+)+)' "$RUNNER_TEMP/peer.txt" || true
+if ! grep -q 'OK (1 test)' "$RUNNER_TEMP/peer.txt"; then
+    sleep 4
+    adb shell dumpsys activity exit-info com.voidlysmart | grep -Eo 'reason=[0-9]+|status=[0-9]+' | head -8 || true
+    adb logcat -d -b main -b system -b crash -v raw | grep -Eo 'lib(am|wg)-go\.so|Fatal signal [0-9]+|panic: runtime error|SIG(SEGV|ABRT|KILL|BUS)|[a-zA-Z]+\.go:[0-9]+' | tail -25 || true
+fi
 grep -q 'OK (1 test)' "$RUNNER_TEMP/peer.txt"

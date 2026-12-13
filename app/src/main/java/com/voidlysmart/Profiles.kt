@@ -127,6 +127,28 @@ class Profile private constructor(
         private val header = Regex("(?im)^\\s*\\[interface]\\s*$")
         private val keyFields = setOf("privatekey", "publickey", "presharedkey")
 
+        // The native AWG 2.x parser requires a complete header set even in
+        // compatibility mode. Never guess a missing member of a custom set.
+        private fun normalizeAwg(fields: MutableMap<String, String>) {
+            if (fields.keys.none { it in extras }) return
+            val headers = (1..4).map { "h$it" }
+            if (headers.none { it in fields }) {
+                headers.forEachIndexed { index, key -> fields[key] = (index + 1).toString() }
+            }
+            val ranges = headers.map { key ->
+                val value = requireNotNull(fields[key])
+                require(value.matches(Regex("[0-9]{1,10}(-[0-9]{1,10})?")))
+                val lo = value.substringBefore('-').toLong()
+                val hi = value.substringAfter('-').toLong()
+                require(lo <= hi && hi <= 0xffff_ffffL)
+                lo..hi
+            }.sortedBy { it.first }
+            require(ranges.zipWithNext().all { (left, right) -> left.last < right.first })
+            if ((fields["jc"]?.toInt() ?: 0) > 0) {
+                require(fields.getValue("jmin").toInt() > 0 && fields.getValue("jmax").toInt() > 0)
+            }
+        }
+
         fun batch(raw: String): List<Profile> {
             require(raw.length in 1..MAX_BODY)
             val text = raw.removePrefix("\uFEFF").lineSequence().map { it.substringBefore('#').trim() }
@@ -173,6 +195,7 @@ class Profile private constructor(
                 iface[field]?.let { require(it.toInt() in 0..if (field == "jc") 128 else 4096) }
             }
             if ("jmin" in iface && "jmax" in iface) require(iface.getValue("jmin").toInt() <= iface.getValue("jmax").toInt())
+            normalizeAwg(iface)
             require('@' !in peer.getValue("endpoint") && '%' !in peer.getValue("endpoint"))
             require(iface.getValue("address").split(',').any { ':' !in it })
             require("0.0.0.0/0" in peer.getValue("allowedips").split(',').map { it.trim() })
