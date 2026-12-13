@@ -71,7 +71,15 @@ jobs:
           sudo setfacl -m "u:$USER:rw" /dev/kvm
           image='system-images;android-34;default;x86_64'
           sdkmanager --install emulator "$image" > "$RUNNER_TEMP/sdk-setup.log" || { tail "$RUNNER_TEMP/sdk-setup.log"; exit 1; }
-          echo no | avdmanager create avd --force --name voidly-ci --package "$image"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --force --name voidly-ci --package "$image" --device pixel_4 --path "$ANDROID_AVD_HOME/voidly-ci.avd" < /dev/null
+          test -s "$ANDROID_AVD_HOME/voidly-ci.avd/config.ini"
+          if [[ ! -s "$ANDROID_AVD_HOME/voidly-ci.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/voidly-ci.avd" > "$ANDROID_AVD_HOME/voidly-ci.ini"
+          fi
+          emulator -list-avds | grep -Fx voidly-ci
           df -h /home
           emulator -accel-check
           adb start-server
