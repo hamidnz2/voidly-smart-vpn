@@ -53,6 +53,13 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         onClick = { ops.run { if (repo.refreshAll()) R.string.refreshed else R.string.stale } },
                         enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr(R.string.refresh)) }
                 }
+                val settings by app.settings.collectAsStateWithLifecycle()
+                val best = fastest(shown, settings)
+                if (best != null) OutlinedButton(onClick = {
+                    app.change { it.copy(selected = best.id) }
+                    Session.clearFailure()
+                    home()
+                }, enabled = enabled) { Text(tr(R.string.pick_best)) }
                 FilterChip(favorites, { favorites = !favorites }, { Text(tr(R.string.favorites)) })
                 Hint(tr(R.string.latency_note))
             }
@@ -191,7 +198,13 @@ fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
         Panel {
             Button(apps, Modifier.fillMaxWidth()) { Text(tr(R.string.apps)) }
             Hint(tr(R.string.next))
-            Option(R.string.awg, R.string.awg_note, s.awg) { v -> app.change { it.copy(awg = v) } }
+            Text(tr(R.string.engine))
+            EngineMode.entries.forEach { mode ->
+                val label = if (mode == EngineMode.Auto) tr(R.string.engine_auto) else mode.name
+                FilterChip(s.engine == mode, { app.change { it.copy(engine = mode, awg = mode != EngineMode.WireGuard) } },
+                    { Text(label) })
+            }
+            Hint(tr(R.string.engine_note))
             Option(R.string.ipv6, R.string.ipv6_note, s.ipv6) { v -> app.change { it.copy(ipv6 = v) } }
             OutlinedTextField(dns, { if (it.length < 200) dns = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(tr(R.string.dns)) }, isError = !valid)

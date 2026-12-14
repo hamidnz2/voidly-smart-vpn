@@ -16,7 +16,11 @@ data class Status(
 ) {
     val busy get() = phase != Phase.Failed && phase != Phase.Disconnected
 }
-data class Event(val at: Long, val phase: Phase, val problem: Problem?)
+enum class Stage { WG, AWG, ResolveEndpoint, DnsConfigured, WaitHandshake, HandshakeVerified }
+data class Event(val at: Long, val phase: Phase, val problem: Problem?, val stage: Stage? = null)
+fun List<Event>.report() = asReversed().joinToString("\n") {
+    listOfNotNull(it.at, it.phase, it.stage, it.problem).joinToString(" ")
+}
 
 object Session {
     // Keep exception messages, causes, arguments and packet data out of diagnostics.
@@ -42,6 +46,9 @@ object Session {
     private val history = MutableStateFlow<List<Event>>(emptyList())
     val current = statusFlow.asStateFlow()
     val events = history.asStateFlow()
+    @Synchronized fun note(stage: Stage) {
+        history.update { (listOf(Event(System.currentTimeMillis(), current.value.phase, null, stage)) + it).take(100) }
+    }
     fun clearHistory() { history.value = emptyList() }
     @Synchronized fun clearFailure() {
         if (current.value.phase == Phase.Failed) publish(Status())
@@ -68,8 +75,12 @@ fun verify(stats: Counters?, startWall: Long, elapsed: Long, now: Long, connecte
     }
 }
 
+fun fastest(rows: List<Server>, settings: Settings): Server? =
+    rows.filter { !it.failed && it.latency != null && (!it.awg || settings.allowsAwg) }
+        .minByOrNull { it.latency!! }
+
 fun order(rows: List<Server>, s: Settings): List<Server> {
     val first = rows.firstOrNull { it.id == s.selected } ?: return emptyList()
-    if (!s.failover || (first.awg && !s.awg)) return listOf(first)
+    if (!s.failover || (first.awg && !s.allowsAwg)) return listOf(first)
     return listOf(first) + alternatives(rows.filter { it.id != first.id }, s)
 }
