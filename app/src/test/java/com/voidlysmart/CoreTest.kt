@@ -133,6 +133,7 @@ class CoreTest {
         val template = profile().replace("[interface]", "[Interface]").lines()
             .filterNot { it.contains("PrivateKey") }.joinToString("\n")
         assertTrue(VoidlyIssuer.assemble(template, key).render().contains(key))
+        assertTrue(VoidlyIssuer.assemble("# PrivateKey is local\n" + template, key).render().contains(key))
         rejects { VoidlyIssuer.assemble(template + "\nPrivateKey = " + pub, key) }
         rejects { VoidlyIssuer.request("x?token=bad", pub) }
     }

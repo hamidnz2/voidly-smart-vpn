@@ -38,9 +38,11 @@ object VoidlyIssuer {
     }
 
     internal fun assemble(template: String, key: String): Profile {
-        require(template.trimStart().startsWith("[Interface]"))
-        require(!template.contains("PrivateKey", ignoreCase = true))
-        val full = template.trimStart().replaceFirst("[Interface]", "[Interface]\nPrivateKey = $key")
+        val clean = template.removePrefix("\uFEFF").lineSequence()
+            .map { it.substringBefore('#').trim() }.filter { it.isNotBlank() }.joinToString("\n")
+        require(clean.startsWith("[Interface]"))
+        require(clean.lineSequence().none { it.substringBefore('=').trim().equals("PrivateKey", true) })
+        val full = clean.replaceFirst("[Interface]", "[Interface]\nPrivateKey = $key")
         return Profile.batch(full).single().also { require(!it.awg) }
     }
 

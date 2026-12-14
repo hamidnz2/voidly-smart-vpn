@@ -22,7 +22,8 @@ class IssueTest {
                 check(!app.repository.read(stored).awg)
                 app.change { it.copy(selected = row.id) }
             } catch (e: IssuanceError) { error("HTTP_${e.status}") }
-            catch (e: Exception) { error("Failure_${step}_${e.javaClass.simpleName}") }
+            catch (e: Exception) { val line = e.stackTrace.firstOrNull { it.fileName in setOf("Profiles.kt", "VoidlyIssuer.kt", "Sources.kt") }
+                error("Failure_${step}_${e.javaClass.simpleName} ${line?.fileName}:${line?.lineNumber}") }
         }
     }
 }
