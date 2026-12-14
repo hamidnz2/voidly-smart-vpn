@@ -18,7 +18,7 @@ fun fetchHttps(url: String): String {
     } finally { connection.disconnect() }
 }
 
-data class Observation(val cities: List<String>, val expiresAt: Long)
+data class Observation(val cities: List<String>, val expiresAt: Long, val ids: List<String> = emptyList())
 fun availability(raw: String, now: Long): Observation {
     val obj = JSONObject(raw)
     require(obj.getString("schema") == "voidly-vpn-availability/v1" &&
@@ -28,7 +28,8 @@ fun availability(raw: String, now: Long): Observation {
     val expires = time + ttl * 1000
     require(now in time - 2000 until expires)
     val rows = obj.getJSONArray("regions")
-    return Observation((0 until rows.length()).map { rows.getJSONObject(it) }
+    val available = (0 until rows.length()).map { rows.getJSONObject(it) }
         .filter { it.getString("status") == "available" }
-        .map { it.getString("city").take(50) }, expires)
+    return Observation(available.map { it.getString("city").take(50) }, expires,
+        available.map { it.optString("id") })
 }

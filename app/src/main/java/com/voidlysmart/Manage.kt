@@ -136,7 +136,27 @@ fun Imports(activity: MainActivity, enabled: Boolean) {
             TextButton({ activity.ops.regions() }, enabled = enabled) { Text(tr(R.string.check_regions)) }
             observation?.let { result ->
                 Hint(tr(R.string.regions))
-                Text(result.cities.joinToString(" · ").ifEmpty { tr(R.string.none) })
+                if (result.cities.isEmpty()) Text(tr(R.string.none))
+                result.cities.forEachIndexed { index, city ->
+                    val id = result.ids[index]
+                    OutlinedButton(onClick = {
+                        activity.ops.run(R.string.issue_failed) {
+                            if (System.currentTimeMillis() >= result.expiresAt) return@run R.string.stale
+                            try {
+                                val row = VoidlyIssuer.issue(activity.app.repository, id)
+                                activity.app.change { it.copy(selected = row.id) }
+                                activity.ops.regions.value = null
+                                R.string.imported
+                            } catch (e: IssuanceError) {
+                                when (e.status) {
+                                    401, 403 -> R.string.issue_login
+                                    429 -> R.string.issue_limit
+                                    else -> R.string.issue_failed
+                                }
+                            }
+                        }
+                    }, enabled = enabled && id.isNotEmpty()) { Text(tr(R.string.issue_region, city)) }
+                }
             }
         }
     }

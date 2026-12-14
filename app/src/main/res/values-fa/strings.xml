@@ -41,7 +41,7 @@
     <string name="hint">فایل ‎.conf‎، چند پیکربندی یا متن Base64. ارائه‌دهندهٔ منبع نشانی شما را می‌بیند و کلیدها را تأمین می‌کند.</string>
     <string name="subscribe">وارد کردن نشانی</string>
     <string name="voidly">دریافت پیکربندی Voidly</string>
-    <string name="voidly_note">در مرورگر فایل بسازید و اینجا وارد کنید. پس از هفت روز آن را دستی تمدید کنید.</string>
+    <string name="voidly_note">ابتدا مناطق را بررسی کنید و برای صدور روی یک شهر بزنید. کلید خصوصی روی همین دستگاه می‌ماند. برای صدور و تمدید دستی نیز می‌توانید از سایت استفاده کنید.</string>
     <string name="check_regions">بررسی مناطق در دسترس</string>
     <string name="regions">به گزارش Voidly این مکان‌ها در دسترس هستند. این بررسی اتصال شما را آزمایش نمی‌کند.</string>
     <string name="none">نتیجه‌ای یافت نشد</string>
@@ -107,4 +107,8 @@
     <string name="fa">فارسی</string>
     <string name="clipboard_note">محتوای اصلی حافظهٔ موقت ممکن است در دسترس صفحه‌کلید و تاریخچهٔ آن باقی بماند.</string>
     <string name="pick_best">انتخاب کمترین تأخیر اندازه‌گیری‌شده</string>
+    <string name="issue_region">صدور برای %1$s</string>
+    <string name="issue_failed">صدور یا بررسی پروفایل موفق نبود.</string>
+    <string name="issue_login">ورود به حساب یا بررسی دسترسی در سایت رسمی لازم است.</string>
+    <string name="issue_limit">به سقف درخواست رسیدید. بعداً امتحان کنید.</string>
 </resources>

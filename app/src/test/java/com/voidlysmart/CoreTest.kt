@@ -123,6 +123,20 @@ class CoreTest {
         assertEquals("1 Connecting WG", listOf(Event(1, Phase.Connecting, null, Stage.WG)).report())
     }
 
+    @Test fun issuanceOnlyTransmitsPublicKeyAndRejectsInjectedSecrets() {
+        val pub = randomKey()
+        val key = randomKey()
+        val request = org.json.JSONObject(VoidlyIssuer.request("eu-west-1", pub).decodeToString())
+        assertEquals(4, request.length())
+        assertTrue(request.getString("clientPubKey") == pub)
+        assertFalse(request.has("privateKey"))
+        val template = profile().replace("[interface]", "[Interface]").lines()
+            .filterNot { it.contains("PrivateKey") }.joinToString("\n")
+        assertTrue(VoidlyIssuer.assemble(template, key).render().contains(key))
+        rejects { VoidlyIssuer.assemble(template + "\nPrivateKey = " + pub, key) }
+        rejects { VoidlyIssuer.request("x?token=bad", pub) }
+    }
+
     @Test fun safeUrls() {
         for (path in listOf("?%50rivateKey=x", "?pre_shared_key=x", "?x=%5BInterface%5D",
             "?x=%0Asecret", "?%2550rivateKey=x")) rejects { sourceUrl("https://example.test/$path") }

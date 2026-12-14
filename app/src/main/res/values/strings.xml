@@ -41,7 +41,7 @@
     <string name="hint">Raw .conf, multiple profiles, or Base64 text. The source provider can see your address and supplies the keys.</string>
     <string name="subscribe">Import URL</string>
     <string name="voidly">Get a Voidly profile</string>
-    <string name="voidly_note">Generate a file in your browser and import it here. Renew it manually after seven days.</string>
+    <string name="voidly_note">Check regions, then tap one to request a profile. Its private key stays on this device. The website is available for manual issuance and renewal.</string>
     <string name="check_regions">Check available regions</string>
     <string name="regions">Voidly reports these locations as available. This does not test your connection.</string>
     <string name="none">No results</string>
@@ -107,4 +107,8 @@
     <string name="fa">فارسی</string>
     <string name="clipboard_note">The original clipboard content remains accessible to your keyboard and clipboard history.</string>
     <string name="pick_best">Select lowest measured latency</string>
+    <string name="issue_region">Issue for %1$s</string>
+    <string name="issue_failed">Could not issue or verify a profile.</string>
+    <string name="issue_login">Sign in or check access on the official website.</string>
+    <string name="issue_limit">Request limit reached. Try later.</string>
 </resources>
