@@ -283,7 +283,7 @@ private fun Events() {
                 catch (_: SecurityException) { false }
                 catch (_: IllegalArgumentException) { false }
             }
-            android.widget.Toast.makeText(context, if (ok) R.string.saved else R.string.retry_error, 0).show()
+            android.widget.Toast.makeText(context, if (ok) R.string.saved else R.string.retry_error, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     val events by Session.events.collectAsStateWithLifecycle()
