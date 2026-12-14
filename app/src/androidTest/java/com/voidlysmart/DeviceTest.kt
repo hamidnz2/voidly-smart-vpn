@@ -15,6 +15,12 @@ class DeviceTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test fun nativeBackendsLoad() {
+        kotlinx.coroutines.runBlocking {
+            RemoteAwg.bind(context.applicationContext).use { remote ->
+                assertNotEquals(android.os.Process.myPid(), remote.pid)
+                assertNull(remote.counters())
+            }
+        }
         assertTrue(GoBackend(context).version.isNotBlank())
         assertTrue(AwgBackend(context, NoopTunnelActionHandler()).version.isNotBlank())
     }

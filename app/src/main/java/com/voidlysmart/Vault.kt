@@ -54,13 +54,13 @@ object Vault {
             try { SecretKeySpec(raw, "AES") } finally { raw.fill(0) }
         } finally { spec.clearPassword(); pass.fill(' ') }
     }
-    fun export(text: String, pass: CharArray): ByteArray {
+    fun export(text: String, pass: CharArray): ByteArray = try {
         require(pass.size >= 12)
         val salt = ByteArray(16).apply { SecureRandom().nextBytes(this) }
-        return MAGIC.toByteArray() + salt + encrypt(derive(pass, salt), MAGIC, text)
-    }
-    fun restore(data: ByteArray, pass: CharArray): String {
+        MAGIC.toByteArray() + salt + encrypt(derive(pass, salt), MAGIC, text)
+    } finally { pass.fill(' ') }
+    fun restore(data: ByteArray, pass: CharArray): String = try {
         require(data.size in 48..MAX_BODY && data.decodeToString(0, 4) == MAGIC)
-        return decrypt(derive(pass, data.copyOfRange(4, 20)), MAGIC, data.copyOfRange(20, data.size))
-    }
+        decrypt(derive(pass, data.copyOfRange(4, 20)), MAGIC, data.copyOfRange(20, data.size))
+    } finally { pass.fill(' ') }
 }

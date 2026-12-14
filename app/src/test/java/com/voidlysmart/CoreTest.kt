@@ -108,6 +108,8 @@ class CoreTest {
     }
 
     @Test fun safeUrls() {
+        for (path in listOf("?%50rivateKey=x", "?pre_shared_key=x", "?x=%5BInterface%5D",
+            "?x=%0Asecret", "?%2550rivateKey=x")) rejects { sourceUrl("https://example.test/$path") }
         assertEquals("https://raw.githubusercontent.com/u/r/main/f.conf", sourceUrl("https://github.com/u/r/blob/main/f.conf"))
         assertEquals("https://host.example/path?token=test", sourceUrl("https://host.example/path?token=test"))
         for (url in listOf("http://x", "file:///tmp", "https://u@x", "https://x#fragment",
@@ -123,6 +125,15 @@ class CoreTest {
         rejects { Vault.decrypt(key, "b", bytes) }
         bytes[15] = bytes[15].inc()
         rejects { Vault.decrypt(key, "a", bytes) }
+    }
+
+    @Test fun rejectedBackupsErasePassphrases() {
+        val short = "short".toCharArray()
+        rejects { Vault.export("data", short) }
+        assertTrue(short.all { it == ' ' })
+        val password = randomKey().toCharArray()
+        rejects { Vault.restore(byteArrayOf(), password) }
+        assertTrue(password.all { it == ' ' })
     }
 
     @Test fun portableExport() {

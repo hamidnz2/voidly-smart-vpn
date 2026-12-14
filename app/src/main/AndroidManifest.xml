@@ -28,7 +28,8 @@
             android:exported="false" android:permission="android.permission.BIND_VPN_SERVICE">
             <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
         </service>
-        <service android:name="org.amnezia.awg.backend.AbstractBackend$VpnService"
+        <service android:name=".AwgWorkerService" android:process=":awg" android:exported="false"/>
+        <service android:name="org.amnezia.awg.backend.AbstractBackend$VpnService" android:process=":awg"
             android:exported="false" android:permission="android.permission.BIND_VPN_SERVICE">
             <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
         </service>

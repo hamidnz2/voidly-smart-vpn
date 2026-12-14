@@ -39,10 +39,14 @@ fun InputStream.bounded(max: Int = MAX_BODY): ByteArray = use {
 }
 
 fun sourceUrl(value: String): String {
+    require(value.length <= 4096)
     val uri = URI(value.trim())
     require(uri.scheme.equals("https", true) && uri.host != null && uri.userInfo == null &&
         uri.fragment == null && uri.port in listOf(-1, 443))
-    require(!uri.toString().contains("privatekey", true))
+    val decoded = uri.path + "?" + uri.query.orEmpty()
+    require(decoded.none { it.isISOControl() })
+    require(!Regex("(?i)(private|pre[_+ -]*shared)[_+ -]*key|\\[(interface|peer)]").containsMatchIn(decoded))
+    require(!Regex("(?i)%[0-9a-f]{2}").containsMatchIn(decoded))
     if (uri.host.equals("github.com", true)) {
         val parts = uri.rawPath.removePrefix("/").split("/")
         require(parts.size >= 5 && parts[2] == "blob" && uri.query == null)

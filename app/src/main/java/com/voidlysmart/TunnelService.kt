@@ -147,9 +147,12 @@ class TunnelService : Service() {
         catch (_: Exception) { return Problem.Dns }
         currentCoroutineContext().ensureActive()
         if (!permitted()) return Problem.Permission
-        val engine: TunnelEngine = if (profile.awg) AwgEngine(applicationContext) else WireGuardEngine(applicationContext)
+        val engine: TunnelEngine = try {
+            if (profile.awg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { return Session.fault(e) }
         try {
-            applicationContext.prepareEngineService(profile.awg)
+            if (!profile.awg) applicationContext.prepareEngineService(false)
             currentCoroutineContext().ensureActive()
             if (!permitted()) return Problem.Permission
             val startWall = System.currentTimeMillis()
