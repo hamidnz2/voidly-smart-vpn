@@ -1,0 +1,248 @@
+package com.voidlysmart
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.stringResource as tr
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.*
+
+@Composable
+fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabled: Boolean,
+            add: () -> Unit, home: () -> Unit) {
+    val app = activity.app
+    val repo = app.repository
+    val ops = activity.ops
+    val stale by remember { repo.dao.stale() }.collectAsStateWithLifecycle(emptyList())
+    val working by ops.working.collectAsStateWithLifecycle()
+    var favorites by rememberSaveable { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<Server?>(null) }
+    val shown = if (favorites) rows.filter { it.favorite } else rows
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Button(onClick = add, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Add, null)
+                Text(tr(R.string.add))
+            }
+            if (!enabled && !working) Hint(tr(R.string.switch_note))
+            if (rows.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { ops.run { repo.measure(); R.string.measured } },
+                        enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr(R.string.measure)) }
+                    if (rows.any { it.source != null }) OutlinedButton(
+                        onClick = { ops.run { if (repo.refreshAll()) R.string.refreshed else R.string.stale } },
+                        enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr(R.string.refresh)) }
+                }
+                FilterChip(favorites, { favorites = !favorites }, { Text(tr(R.string.favorites)) })
+                Hint(tr(R.string.latency_note))
+            }
+            if (stale.isNotEmpty()) Text(tr(R.string.stale), color = MaterialTheme.colorScheme.error)
+        }
+        if (shown.isEmpty()) item { Hint(tr(if (favorites) R.string.none else R.string.guide)) }
+        items(shown, key = { it.id }) { row ->
+            var menu by remember { mutableStateOf(false) }
+            val chosen = selected == row.id
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
+                border = if (chosen) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { ops.run { repo.dao.star(row.id); 0 } }) {
+                        Icon(Icons.Default.Star, tr(R.string.star),
+                            tint = if (row.favorite) Color(0xFFEEA42C) else MaterialTheme.colorScheme.outline.copy(.45f))
+                    }
+                    Column(Modifier.weight(1f).clickable(enabled) {
+                        app.change { it.copy(selected = row.id) }
+                        Session.clearFailure()
+                        home()
+                    }.padding(vertical = 12.dp)) {
+                        Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                        Hint((if (row.awg) "AmneziaWG" else "WireGuard") + " · " + latency(row))
+                    }
+                    if (chosen) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                    Box {
+                        IconButton({ menu = true }, enabled = enabled) { Icon(Icons.Default.MoreVert, tr(R.string.more)) }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text(tr(R.string.export)) }, { menu = false; activity.export(row.id) })
+                            DropdownMenuItem({ Text(tr(R.string.remove)) }, { menu = false; removing = row })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    removing?.let { row ->
+        AlertDialog(onDismissRequest = { removing = null }, title = { Text(tr(R.string.remove)) },
+            text = { Text(tr(if (row.source != null) R.string.remove_feed else R.string.remove_note)) },
+            confirmButton = { TextButton({
+                removing = null
+                ops.run { repo.remove(row); 0 }
+            }) { Text(tr(R.string.remove)) } },
+            dismissButton = { TextButton({ removing = null }) { Text(tr(R.string.cancel)) } })
+    }
+}
+
+@Composable
+fun Imports(activity: MainActivity, enabled: Boolean) {
+    var url by remember { mutableStateOf("") }
+    val observation by activity.ops.regions.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Panel {
+            Hint(tr(R.string.guide))
+            Button(activity::importFiles, Modifier.fillMaxWidth(), enabled) { Text(tr(R.string.files)) }
+            OutlinedButton(activity::importClipboard, Modifier.fillMaxWidth(), enabled) { Text(tr(R.string.clipboard)) }
+            Hint(tr(R.string.clipboard_note))
+            TextButton(activity::restore, enabled = enabled) { Text(tr(R.string.restore)) }
+        }
+        Panel {
+            Text(tr(R.string.source), style = MaterialTheme.typography.titleMedium)
+            Hint(tr(R.string.hint))
+            OutlinedTextField(url, { if (it.length <= 4096) url = it }, Modifier.fillMaxWidth(),
+                placeholder = { Text("https://") }, singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password))
+            Button({ activity.subscribe(url); url = "" }, enabled = enabled && url.isNotBlank()) { Text(tr(R.string.subscribe)) }
+        }
+        Panel {
+            Text(tr(R.string.voidly), style = MaterialTheme.typography.titleMedium)
+            Hint(tr(R.string.voidly_note))
+            Button(activity::generator) { Text(tr(R.string.voidly)) }
+            TextButton({ activity.ops.regions() }, enabled = enabled) { Text(tr(R.string.check_regions)) }
+            observation?.let { result ->
+                Hint(tr(R.string.regions))
+                Text(result.cities.joinToString(" · ").ifEmpty { tr(R.string.none) })
+            }
+        }
+    }
+}
+
+@Composable
+fun BackupDialog(activity: MainActivity) {
+    var pass by remember { mutableStateOf("") }
+    val ops = activity.ops
+    val cancel: () -> Unit = { ops.restoreUri = null; ops.exportUri = null; ops.exportId = null }
+    AlertDialog(onDismissRequest = cancel,
+        title = { Text(tr(if (ops.restoreUri == null) R.string.export else R.string.restore)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Hint(tr(R.string.backup_note))
+                OutlinedTextField(pass, { if (it.length <= 256) pass = it }, singleLine = true,
+                    label = { Text(tr(R.string.passphrase)) }, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Password))
+            }
+        },
+        confirmButton = { TextButton({ activity.finishBackup(pass.toCharArray()); pass = "" },
+            enabled = pass.length >= 12) { Text(tr(R.string.ok)) } },
+        dismissButton = { TextButton(cancel) { Text(tr(R.string.cancel)) } })
+}
+
+@Composable
+private fun Option(label: Int, note: Int, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(tr(label), fontWeight = FontWeight.Medium)
+            Hint(tr(note))
+        }
+        Switch(checked, change)
+    }
+}
+
+@Composable
+fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
+    var dns by rememberSaveable(s.dns) { mutableStateOf(s.dns) }
+    val valid = remember(dns) { runCatching { dnsServers(dns) }.isSuccess }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Panel {
+            Text(tr(R.string.appearance), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Theme.entries.forEach { option ->
+                    val label = listOf(R.string.system, R.string.light, R.string.dark)[option.ordinal]
+                    FilterChip(s.theme == option, { app.change { it.copy(theme = option) } }, { Text(tr(label)) })
+                }
+            }
+            Text(tr(R.string.language), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("" to R.string.system, "en" to R.string.en, "fa" to R.string.fa).forEach { (code, label) ->
+                    FilterChip(s.language == code, { app.change { it.copy(language = code) } }, { Text(tr(label)) })
+                }
+            }
+        }
+        Panel {
+            Button(apps, Modifier.fillMaxWidth()) { Text(tr(R.string.apps)) }
+            Hint(tr(R.string.next))
+            Option(R.string.awg, R.string.awg_note, s.awg) { v -> app.change { it.copy(awg = v) } }
+            Option(R.string.ipv6, R.string.ipv6_note, s.ipv6) { v -> app.change { it.copy(ipv6 = v) } }
+            OutlinedTextField(dns, { if (it.length < 200) dns = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text(tr(R.string.dns)) }, isError = !valid)
+            Hint(tr(if (valid) R.string.dns_note else R.string.dns_error))
+            OutlinedButton({ app.change { it.copy(dns = dns.trim()) } }, enabled = valid && s.dns != dns) {
+                Text(tr(R.string.save))
+            }
+        }
+        Panel {
+            Option(R.string.auto, R.string.auto_note, s.reconnect) { v -> app.change { it.copy(reconnect = v) } }
+            Option(R.string.failover, R.string.failover_note, s.failover) { v -> app.change { it.copy(failover = v) } }
+            Option(R.string.refresh_auto, R.string.refresh_note, s.refresh) { v -> app.change { it.copy(refresh = v) } }
+        }
+    }
+}
+
+@Composable
+fun Apps(app: SmartApp, s: Settings) {
+    val installed by produceState<List<Installed>?>(null) { value = withContext(Dispatchers.IO) { launcherApps(app) } }
+    var query by rememberSaveable { mutableStateOf("") }
+    val list = installed.orEmpty()
+    val missing = s.apps - list.map { it.pkg }.toSet()
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            Hint(tr(R.string.next))
+            Split.entries.forEach { mode ->
+                val label = listOf(R.string.all, R.string.include, R.string.exclude)[mode.ordinal]
+                Row(Modifier.fillMaxWidth().clickable { app.change { it.copy(mode = mode) } }.heightIn(min = 50.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RadioButton(s.mode == mode, null)
+                    Text(tr(label))
+                }
+            }
+            if (installed == null) CircularProgressIndicator()
+            else if (missing.isNotEmpty()) TextButton({ app.change { it.copy(apps = it.apps - missing) } }) {
+                Text(tr(R.string.missing))
+            }
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr(R.string.search)) })
+        }
+        items(list.filter { it.label.contains(query, true) || it.pkg.contains(query, true) }, key = { it.pkg }) { item ->
+            val selected = item.pkg in s.apps
+            Row(Modifier.fillMaxWidth().clickable(s.mode != Split.Disabled) {
+                app.change { it.copy(apps = if (selected) it.apps - item.pkg else it.apps + item.pkg) }
+            }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Checkbox(selected, null, enabled = s.mode != Split.Disabled)
+                Column {
+                    Text(item.label)
+                    Hint(item.pkg)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,286 @@
+package com.voidlysmart
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.stringResource as tr
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.*
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.painterResource
+import android.text.format.Formatter
+import java.util.Locale
+import java.text.DateFormat
+import java.util.Date
+
+private val Night = darkColorScheme(
+    background = Color(0xFF090F1B), surface = Color(0xFF101A29), surfaceContainer = Color(0xFF142133),
+    primary = Color(0xFF64E7C8), onPrimary = Color(0xFF00382D), primaryContainer = Color(0xFF124C46),
+    secondaryContainer = Color(0xFF1E403F), onSecondaryContainer = Color(0xFF85F5DC),
+    surfaceVariant = Color(0xFF192639), onSurfaceVariant = Color(0xFFABBBD1)
+)
+private val Day = lightColorScheme(
+    background = Color(0xFFF3F7FB), surface = Color.White, surfaceContainer = Color(0xFFE9EFF5),
+    primary = Color(0xFF006B5C), onPrimary = Color.White, primaryContainer = Color(0xFFA2F5DE),
+    secondaryContainer = Color(0xFFCCF2ED), onSecondaryContainer = Color(0xFF005649),
+    surfaceVariant = Color(0xFFE5EEF4), onSurfaceVariant = Color(0xFF526479)
+)
+enum class Page(val title: Int) {
+    Home(R.string.home), Servers(R.string.servers), Log(R.string.log), Settings(R.string.settings),
+    Apps(R.string.apps), Add(R.string.add)
+}
+
+@Composable
+fun SmartScreen(activity: MainActivity, prefs: Settings) {
+    val context = activity.localized(prefs.language)
+    val rtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+    val dark = prefs.theme == Theme.Dark || (prefs.theme == Theme.System && isSystemInDarkTheme())
+    CompositionLocalProvider(
+        LocalContext provides context,
+        LocalConfiguration provides context.resources.configuration,
+        LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        MaterialTheme(colorScheme = if (dark) Night else Day) {
+            Dashboard(activity, prefs)
+        }
+    }
+}
+
+@Composable
+private fun Dashboard(activity: MainActivity, prefs: Settings) {
+    val app = activity.app
+    val ops = activity.ops
+    val repo = app.repository
+    val rows by remember { repo.dao.observe() }.collectAsStateWithLifecycle(emptyList())
+    val status by Session.current.collectAsStateWithLifecycle()
+    val working by ops.working.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var page by rememberSaveable { mutableStateOf(Page.Home) }
+    val selected = rows.find { it.id == (status.id ?: prefs.selected) }
+    val pages = listOf(Page.Home, Page.Servers, Page.Log, Page.Settings)
+    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Info, Icons.Default.Settings)
+    LaunchedEffect(ops, prefs.language) {
+        for (msg in ops.notices) {
+            if (msg == R.string.imported || msg == R.string.partial) page = Page.Servers
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(context.getString(msg))
+        }
+    }
+    BackHandler(page != Page.Home) {
+        page = when (page) { Page.Apps -> Page.Settings; Page.Add -> Page.Servers; else -> Page.Home }
+    }
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            Column(Modifier.statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
+                    Text(tr(if (page == Page.Home) R.string.app_name else page.title),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                }
+                if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        bottomBar = {
+            NavigationBar {
+                pages.forEachIndexed { index, item ->
+                    val active = page == item || (page == Page.Apps && item == Page.Settings) ||
+                        (page == Page.Add && item == Page.Servers)
+                    NavigationBarItem(selected = active, onClick = { page = item },
+                        icon = { Icon(icons[index], null) }, label = { Text(tr(item.title), maxLines = 1) })
+                }
+            }
+        }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
+                when (page) {
+                    Page.Home -> Home(selected, status, !working || status.busy,
+                        { if (selected == null && !status.busy) page = if (rows.isEmpty()) Page.Add else Page.Servers
+                            else activity.toggle() },
+                        { page = if (rows.isEmpty()) Page.Add else Page.Servers })
+                    Page.Servers -> Servers(activity, rows, selected?.id, !status.busy && !working,
+                        { page = Page.Add }, { page = Page.Home })
+                    Page.Log -> Events()
+                    Page.Settings -> Preferences(app, prefs) { page = Page.Apps }
+                    Page.Apps -> Apps(app, prefs)
+                    Page.Add -> Imports(activity, !working && !status.busy)
+                }
+            }
+        }
+        if (ops.restoreUri != null || ops.exportUri != null) BackupDialog(activity)
+    }
+}
+
+@Composable
+fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+    }
+}
+
+@Composable
+fun Hint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+fun latency(row: Server): String = when {
+    row.failed -> tr(R.string.unavailable)
+    row.latency != null -> tr(R.string.ms, row.latency)
+    row.measured -> tr(R.string.silent)
+    else -> tr(R.string.unknown)
+}
+
+@Composable
+private fun Home(row: Server?, state: Status, enabled: Boolean, toggle: () -> Unit, choose: () -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Power(state.phase, enabled, toggle)
+        Text(tr(state.phase.title()), style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (state.problem != null) Text(tr(state.problem.title()), color = MaterialTheme.colorScheme.error)
+        else Hint(tr(when (state.phase) {
+            Phase.Connected -> R.string.verified
+            Phase.Connecting, Phase.Reconnecting -> R.string.waiting
+            Phase.Disconnecting -> R.string.disconnecting
+            else -> if (row == null) R.string.empty else R.string.connect
+        }))
+        Surface(onClick = choose, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
+            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(row?.label ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium)
+                    if (row != null) Hint(if (row.awg) "AmneziaWG" else "WireGuard")
+                }
+                if (row != null) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Hint(tr(R.string.latency))
+                        Text(latency(row))
+                    }
+                } else Icon(Icons.Default.Add, null)
+            }
+        }
+        Panel {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                val counters = state.counters
+                val elapsed = String.format(Locale.ROOT, "%02d:%02d:%02d",
+                    state.seconds / 3600, state.seconds / 60 % 60, state.seconds % 60)
+                listOf(R.string.rx to counters?.let { Formatter.formatShortFileSize(context, it.rx) },
+                    R.string.time to elapsed, R.string.tx to counters?.let { Formatter.formatShortFileSize(context, it.tx) })
+                    .forEach { (title, value) ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Hint(tr(title))
+                            Text(value ?: "—", fontWeight = FontWeight.Medium, maxLines = 1, fontSize = 14.sp)
+                        }
+                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Power(phase: Phase, enabled: Boolean, onClick: () -> Unit) {
+    val active = phase == Phase.Connected
+    val moving = phase == Phase.Connecting || phase == Phase.Reconnecting
+    val error = phase == Phase.Failed
+    val night = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val target = when (phase) {
+        Phase.Connected -> if (night) Color(0xFF34EB9A) else Color(0xFF00874F)
+        Phase.Connecting -> if (night) Color(0xFF58ABFF) else Color(0xFF176BDA)
+        Phase.Reconnecting -> if (night) Color(0xFFFFAD50) else Color(0xFFC55700)
+        Phase.Failed -> if (night) Color(0xFFFF646F) else Color(0xFFD12239)
+        else -> if (night) Color(0xFF95A4B8) else Color(0xFF627084)
+    }
+    val tint by animateColorAsState(target, tween(480), label = "power")
+    val opacity = remember { Animatable(1f) }
+    val previousPhase = remember { mutableStateOf(phase) }
+    LaunchedEffect(phase) {
+        val previous = previousPhase.value
+        previousPhase.value = phase
+        if (phase == Phase.Disconnecting || (phase == Phase.Disconnected && previous != Phase.Disconnected)) {
+            opacity.animateTo(.18f, tween(280))
+        }
+        if (phase != Phase.Disconnecting) opacity.animateTo(1f, tween(380))
+    }
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(phase) {
+        shake.snapTo(0f)
+        if (error) for (shift in listOf(-5f, 4f, -3f, 2f, 0f)) shake.animateTo(shift, tween(58))
+    }
+    val progress = if (moving || active || error) {
+        val loop = rememberInfiniteTransition(label = "signal")
+        loop.animateFloat(0f, 1f, infiniteRepeatable(tween(if (moving) 1450 else 2400,
+            easing = LinearEasing)), label = "ring")
+    } else null
+    val title = tr(if (active || moving) R.string.disconnect else R.string.connect)
+    val surface = MaterialTheme.colorScheme.surface
+    Canvas(Modifier.size(242.dp).graphicsLayer { translationX = shake.value.dp.toPx(); alpha = opacity.value }
+        .clip(CircleShape).clickable(enabled && phase != Phase.Disconnecting, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = title }) {
+        val p = progress?.value ?: 0f
+        val pulse = (1f - kotlin.math.cos(p * 6.283185f)) / 2f
+        val r = size.minDimension / 2
+        drawCircle(Brush.radialGradient(listOf(tint.copy(.35f),
+            tint.copy((if (active) .25f else .1f) + .1f * pulse), Color.Transparent), radius = r))
+        drawCircle(tint.copy(.22f), r * .82f, style = Stroke(1.dp.toPx()))
+        drawCircle(surface, r * .71f)
+        drawCircle(Brush.linearGradient(listOf(tint.copy(.19f), tint.copy(.025f))), r * .71f)
+        drawCircle(tint.copy(if (moving) .18f else .58f + .38f * pulse), r * .71f, style = Stroke(3.dp.toPx()))
+        if (moving) {
+            val edge = Offset(r * .18f, r * .18f)
+            drawArc(tint, p * 360f, 96f + 55f * pulse, false, edge,
+                androidx.compose.ui.geometry.Size(r * 1.64f, r * 1.64f), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+        }
+        val s = r * .255f
+        val weight = 6.dp.toPx()
+        drawArc(tint, -54f, 288f, false, center - Offset(s, s),
+            androidx.compose.ui.geometry.Size(2*s, 2*s), style = Stroke(weight, cap = StrokeCap.Round))
+        drawLine(tint, center - Offset(0f, 1.22f*s), center - Offset(0f, .18f*s), weight, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun Events() {
+    val events by Session.events.collectAsStateWithLifecycle()
+    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Hint(tr(R.string.log_note)) }
+        if (events.isEmpty()) item { Text(tr(R.string.empty_log)) }
+        else item { TextButton(onClick = Session::clearHistory) { Text(tr(R.string.clear)) } }
+        items(events) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr(it.phase.title()))
+                    if (it.problem != null) Hint(tr(it.problem.title()))
+                }
+                Hint(DateFormat.getTimeInstance().format(Date(it.at)))
+            }
+        }
+    }
+}

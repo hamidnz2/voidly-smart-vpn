@@ -1,0 +1,41 @@
+# Voidly Smart VPN · 0.3.1 debug
+
+The AWG backend and its Android VPN service share a private `:awg` process. The foreground coordinator binds to a non-exported AIDL service and checks the process ID. The worker checks the caller UID. A process boundary contains native crashes but shares the app UID and storage. Confirm actual connectivity with the instrumentation test before relying on this build. The previous build passed the WireGuard echo check and exited during AWG startup.
+
+[نقشهٔ معماری و آزمون‌ها](docs/ARCHITECTURE_FA.md) · [راهنمای فارسی ادامه با مدل سبک‌تر](docs/HANDOFF_FA.md)
+
+Native Kotlin and Compose client for Android 8+. This independent project is a development build. Do not rely on it for leak protection. There is no always-on mode or kill switch. During teardown, failure and retry the device can route traffic outside the VPN.
+
+## Build and verification
+
+Open the project root in Android Studio or use JDK 21, SDK platform 36, Build Tools 35.0.0, platform-tools and the included Gradle 8.11.1 wrapper. Use `gradlew.bat` on Windows.
+
+```sh
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+./gradlew connectedDebugAndroidTest
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Each clean environment generates its own debug signer. Switching between differently signed builds may require uninstalling the old app and will remove local data. Export backups first.
+
+Actions builds the APK, verifies its signature and alignment and uploads it with SHA-256 for 14 days. The hosted emulator step loads both native libraries and tests Keystore. The additional handshake test only runs with the ephemeral peer created by the CI scripts. It exchanges public keys with a temporary Linux WireGuard interface, then checks a fresh handshake, a random UDP echo and incoming bytes in Android Include mode. The AWG check uses a compatible junk-only profile. This is not validation of a remote provider or a server using all AWG extensions. No device, account or provider secrets are required. For actual outcomes see the individual test reports and Actions run.
+
+## Connect
+
+1. Choose **Servers → Add servers**. Import one or more files, paste a profile explicitly, or supply an HTTPS subscription. A GitHub file URL is converted to raw content. Only use sources you trust. A source may know the private key it distributes and can replace profiles on refresh. Avoid public repositories containing private keys.
+2. Use one client interface and one peer per exit. Provide an IPv4 address, private key, peer public key, endpoint, full IPv4 route and usable DNS in the file or settings. Multiple profiles may be concatenated or separated with `---` and the feed can be Base64 encoded. Each request is limited to 1 MiB and 64 profiles. HTTP redirects, scripts, proxy sections, multi-peer configurations and partial IPv4 routes are rejected. DNS overrides take comma-separated IP literals. With IPv6 unavailable or disabled, the app removes IPv6 addresses, routes and DNS for the full-tunnel VPN.
+3. Enable AmneziaWG to use a profile containing AWG fields. Standard profiles use official WireGuard. AWG uses the third-party [Android tunnel fork](https://central.sonatype.com/artifact/com.zaneschepke/amneziawg-android/2.3.7). The client cannot install a server, change its parameters or turn a standard endpoint into an AWG endpoint.
+4. Select **Settings → Separate apps**. Disabled covers all apps, Include covers only the selected apps, and Exclude covers all except the selection. Only launcher-visible apps are selectable. Missing selections fail closed at connection time. An empty Include selection is rejected. Imported routing lists are stripped. Changes take effect next connection.
+5. Choose an exit, tap power and accept the Android VPN prompt. The app uses the tunnel libraries’ protected Android VpnService implementations and a foreground coordinator. Green requires a fresh native peer handshake. Received and sent values are peer counters. They do not prove internet access. Keepalive is capped at 25 seconds to prompt a handshake and rekey during idle periods.
+6. Measure host reachability with the VPN off. The list sorts by measured response time. A host ignoring a probe is inconclusive. Handshake timeout is 20 seconds and a handshake older than three minutes triggers recovery. Optional failover uses favorites, health and latency. It may change providers. Reconnect is bounded to three rounds and requires an existing foreground session. Auto refresh uses WorkManager every six hours when idle and attempts to refresh a failing feed once per recovery cycle. Manual files need re-import. Removing a subscribed row removes that feed and its profiles.
+
+## Voidly integration
+
+For AWG profiles without any H fields the parser supplies the [documented standard header values](https://docs.amnezia.org/documentation/amnezia-wg/). [Partial compatibility settings can cause native startup failures](https://github.com/wgtunnel/android/issues/1117). If you provide custom headers, include all four non-overlapping values or ranges. A positive Jc needs positive Jmin and Jmax. AWG 3.1-only fields are unsupported.
+
+The [generator](https://voidly.ai/vpn) and [setup guide](https://voidly.ai/vpn/guide) describe manual seven-day profiles. On 13 December 2026 inspection of the public generator bundle showed region retrieval and a session request carrying a locally derived client public key. I found no documented public configuration issuance or renewal contract in the [developer documentation](https://voidly.ai/api-docs). The app does not call those site-internal routes. Use the official generator and import the downloaded file. The optional region check uses only the [documented read-only endpoint](https://voidly.ai/vpn/agents) and hides expired results. It describes the provider’s node health, not the device tunnel.
+
+## Privacy and release checks
+
+The app never posts private keys. Keystore AES-GCM encrypts normalized profiles and subscription URLs with row-specific authenticated data. Room stores local labels, favorites and health outside the ciphertext. App selection and settings stay in private preferences. Activity history is limited to 100 in-memory status events. The app does not write peer details to logs. Native dependencies and the OS need independent review. Clipboard and original files are outside app control. Export creates an authenticated encrypted .vsmart backup using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. Use a strong, unique passphrase. Backups exclude device settings and feed URLs.
+
+Before shipping, review the [original audit and release gates](ROADMAP.md). Test DNS and IPv6 behavior under both transports, package changes, permission revocation, roaming, idle, process death, subscription rotation, full AWG server interoperation and native dependency logging. Use an independently managed release signer. Never store signing keys, real profiles or credentials in the repository.

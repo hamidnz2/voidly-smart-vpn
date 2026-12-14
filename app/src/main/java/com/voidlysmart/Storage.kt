@@ -1,0 +1,43 @@
+package com.voidlysmart
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+@Entity(tableName = "servers")
+data class Server(
+    @PrimaryKey val id: String,
+    val label: String,
+    val secret: ByteArray,
+    val awg: Boolean,
+    val source: String? = null,
+    val favorite: Boolean = false,
+    val latency: Long? = null,
+    val failed: Boolean = false,
+    val measured: Boolean = false
+)
+
+@Entity(tableName = "feeds")
+data class Feed(@PrimaryKey val id: String, val url: ByteArray, val error: Boolean = false)
+
+@Dao
+interface ServerDao {
+    @Query("SELECT * FROM servers ORDER BY failed, latency IS NULL, latency, label")
+    fun observe(): Flow<List<Server>>
+    @Query("SELECT * FROM servers WHERE id = :id") suspend fun get(id: String): Server?
+    @Query("SELECT * FROM servers WHERE source = :source") suspend fun bySource(source: String): List<Server>
+    @Query("SELECT * FROM feeds") suspend fun feeds(): List<Feed>
+    @Query("SELECT * FROM feeds WHERE id = :id") suspend fun feed(id: String): Feed?
+    @Query("SELECT id FROM feeds WHERE error = 1") fun stale(): Flow<List<String>>
+    @Upsert suspend fun save(records: List<Server>)
+    @Upsert suspend fun saveFeed(feed: Feed)
+    @Query("DELETE FROM servers WHERE id = :id") suspend fun delete(id: String)
+    @Query("DELETE FROM feeds WHERE id = :id") suspend fun deleteFeed(id: String)
+    @Query("UPDATE servers SET favorite = NOT favorite WHERE id = :id") suspend fun star(id: String)
+    @Query("UPDATE servers SET latency = :ms, measured = 1 WHERE id = :id AND secret = :secret")
+    suspend fun latency(id: String, ms: Long?, secret: ByteArray)
+    @Query("UPDATE servers SET failed = :failed WHERE id = :id AND secret = :secret")
+    suspend fun health(id: String, failed: Boolean, secret: ByteArray)
+}
+
+@Database(entities = [Server::class, Feed::class], version = 1)
+abstract class AppDb : RoomDatabase() { abstract fun dao(): ServerDao }
