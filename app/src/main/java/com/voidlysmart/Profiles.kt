@@ -9,6 +9,7 @@ import java.net.URI
 import java.util.Base64
 
 enum class Split { Disabled, Include, Exclude }
+enum class EngineMode { Auto, WireGuard, AmneziaWG }
 enum class Theme { System, Light, Dark }
 
 data class Settings(
@@ -22,8 +23,15 @@ data class Settings(
     val refresh: Boolean = false,
     val theme: Theme = Theme.System,
     val language: String = "",
-    val selected: String = ""
-)
+    val selected: String = "",
+    val engine: EngineMode = if (awg) EngineMode.Auto else EngineMode.WireGuard
+) {
+    val allowsAwg get() = engine != EngineMode.WireGuard
+    fun usesAwg(nativeProfile: Boolean): Boolean {
+        require(!nativeProfile || allowsAwg)
+        return nativeProfile || engine == EngineMode.AmneziaWG
+    }
+}
 
 const val MAX_BODY = 1024 * 1024
 fun InputStream.bounded(max: Int = MAX_BODY): ByteArray = use {
@@ -83,7 +91,12 @@ class Profile private constructor(
         val client = iface.toMutableMap()
         val remote = peer.toMutableMap()
         if (settings != null) {
-            require(!awg || settings.awg)
+            if (settings.usesAwg(awg) && !awg) {
+                client["jc"] = "2"
+                client["jmin"] = "48"
+                client["jmax"] = "64"
+                normalizeAwg(client)
+            }
             val addresses = listOfIps(iface.getValue("address"))
             val routes = listOfIps(peer.getValue("allowedips"))
             val useV6 = settings.ipv6 && addresses.any { ':' in it } && "::/0" in routes

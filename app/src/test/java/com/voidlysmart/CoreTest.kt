@@ -107,6 +107,22 @@ class CoreTest {
             custom.replace("21", "invalid"))) rejects { config(invalid) }
     }
 
+    @Test fun engineSelectionAndReport() {
+        val ordinary = Profile.batch(profile()).single()
+        val native = Profile.batch(profile(extra = "Jc = 2\nJmin = 48\nJmax = 64")).single()
+        val auto = Settings(awg = true)
+        val forced = Settings(engine = EngineMode.AmneziaWG)
+        assertFalse(auto.usesAwg(false))
+        assertTrue(auto.usesAwg(true))
+        assertTrue(forced.usesAwg(false))
+        rejects { native.render(auto.copy(engine = EngineMode.WireGuard)) }
+        val compatible = ordinary.render(forced)
+        assertTrue(compatible.contains("H4 = 4"))
+        assertEquals(2, AwgConfig.parse(compatible.byteInputStream()).getInterface().junkPacketCount.get())
+        assertFalse(ordinary.render().contains("Jc"))
+        assertEquals("1 Connecting WG", listOf(Event(1, Phase.Connecting, null, Stage.WG)).report())
+    }
+
     @Test fun safeUrls() {
         for (path in listOf("?%50rivateKey=x", "?pre_shared_key=x", "?x=%5BInterface%5D",
             "?x=%0Asecret", "?%2550rivateKey=x")) rejects { sourceUrl("https://example.test/$path") }
@@ -164,6 +180,9 @@ class CoreTest {
         val rows = listOf(row("a", 9), row("b", 15), row("c", 2).copy(failed = true),
             row("d", 3).copy(awg = true), row("e", 95).copy(favorite = true))
         val s = Settings(selected = "b")
+        assertEquals("a", fastest(rows, s)?.id)
+        assertEquals("d", fastest(rows, s.copy(engine = EngineMode.Auto))?.id)
+        assertNull(fastest(rows.filter { it.failed }, s))
         assertEquals(listOf("b"), order(rows, s).map { it.id })
         assertEquals(listOf("b", "e", "a", "c"), order(rows, s.copy(failover = true)).map { it.id })
         assertTrue(order(rows, Settings()).isEmpty())

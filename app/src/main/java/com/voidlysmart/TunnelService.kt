@@ -105,7 +105,7 @@ class TunnelService : Service() {
         }
         val recovery = Recovery(settings)
         val first = repo.dao.get(settings.selected) ?: return Problem.NoServer
-        if (first.awg && !settings.awg) return Problem.DisabledAwg
+        if (first.awg && !settings.allowsAwg) return Problem.DisabledAwg
         var last = Problem.Network
         var attempted = false
         while (true) {
@@ -115,7 +115,7 @@ class TunnelService : Service() {
                 currentCoroutineContext().ensureActive()
                 val row = repo.dao.get(candidate.id) ?: continue
                 if (!permitted()) return Problem.Permission
-                if (row.awg && !settings.awg) continue
+                if (row.awg && !settings.allowsAwg) continue
                 if (attempted) {
                     publish(Status(Phase.Reconnecting, row.id, last))
                     delay(1200)
@@ -141,22 +141,27 @@ class TunnelService : Service() {
     }
 
     private suspend fun attempt(row: Server, profile: Profile, settings: Settings, onVerified: () -> Unit): Problem {
+        val useAwg = settings.usesAwg(profile.awg)
+        Session.note(if (useAwg) Stage.AWG else Stage.WG)
+        Session.note(Stage.ResolveEndpoint)
         val address = try { InetAddress.getByName(profile.host).hostAddress!! }
         catch (_: Exception) { return Problem.Network }
         val text = try { profile.render(settings, address) }
         catch (_: Exception) { return Problem.Dns }
         currentCoroutineContext().ensureActive()
         if (!permitted()) return Problem.Permission
+        Session.note(Stage.DnsConfigured)
         val engine: TunnelEngine = try {
-            if (profile.awg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
+            if (useAwg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
         try {
-            if (!profile.awg) applicationContext.prepareEngineService(false)
+            if (!useAwg) applicationContext.prepareEngineService(false)
             currentCoroutineContext().ensureActive()
             if (!permitted()) return Problem.Permission
             val startWall = System.currentTimeMillis()
             engine.start(text)
+            Session.note(Stage.WaitHandshake)
             val start = SystemClock.elapsedRealtime()
             var verified = false
             while (true) {
@@ -171,6 +176,7 @@ class TunnelService : Service() {
                     Check.Verified -> {
                         if (!verified) {
                             onVerified()
+                            Session.note(Stage.HandshakeVerified)
                             repo.dao.health(row.id, false, row.secret)
                             app.change { it.copy(selected = row.id) }
                             verified = true

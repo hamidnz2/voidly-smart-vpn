@@ -46,5 +46,5 @@ internal class Recovery(private val settings: Settings) {
 }
 
 internal fun alternatives(rows: List<Server>, settings: Settings) =
-    rows.filter { !it.awg || settings.awg }
+    rows.filter { !it.awg || settings.allowsAwg }
         .sortedWith(compareBy<Server> { it.failed }.thenBy { !it.favorite }.thenBy { it.latency ?: Long.MAX_VALUE })

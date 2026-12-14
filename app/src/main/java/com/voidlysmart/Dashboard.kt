@@ -268,15 +268,42 @@ private fun Power(phase: Phase, enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Events() {
+    val context = LocalContext.current
+    val notices = rememberCoroutineScope()
+    val export = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) notices.launch {
+            val report = Session.events.value.report()
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(report) }
+                    true
+                } catch (_: java.io.IOException) { false }
+                catch (_: SecurityException) { false }
+                catch (_: IllegalArgumentException) { false }
+            }
+            android.widget.Toast.makeText(context, if (ok) R.string.saved else R.string.retry_error, 0).show()
+        }
+    }
     val events by Session.events.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Hint(tr(R.string.log_note)) }
         if (events.isEmpty()) item { Text(tr(R.string.empty_log)) }
-        else item { TextButton(onClick = Session::clearHistory) { Text(tr(R.string.clear)) } }
+        else item {
+            Row {
+                TextButton(onClick = {
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("VPN", events.report()))
+                }) { Text(tr(R.string.copy_log)) }
+                TextButton(onClick = { export.launch("Voidly-debug.txt") }) { Text(tr(R.string.save)) }
+                TextButton(onClick = Session::clearHistory) { Text(tr(R.string.clear)) }
+            }
+        }
         items(events) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f)) {
-                    Text(tr(it.phase.title()))
+                    Text(it.stage?.name ?: tr(it.phase.title()))
                     if (it.problem != null) Hint(tr(it.problem.title()))
                 }
                 Hint(DateFormat.getTimeInstance().format(Date(it.at)))

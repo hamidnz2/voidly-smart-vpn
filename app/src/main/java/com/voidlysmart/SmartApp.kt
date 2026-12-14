@@ -21,7 +21,9 @@ class SmartApp : Application() {
             apps = prefs.getStringSet("packages", emptySet()).orEmpty().toSet(),
             dns = prefs.getString("dns", "").orEmpty(),
             ipv6 = prefs.getBoolean("ipv6", true),
-            awg = prefs.getBoolean("awg", false),
+            awg = prefs.getBoolean("awg", true),
+            engine = EngineMode.entries.firstOrNull { it.name == prefs.getString("engine", "") }
+                ?: if (prefs.getBoolean("awg", true)) EngineMode.Auto else EngineMode.WireGuard,
             reconnect = prefs.getBoolean("reconnect", true),
             failover = prefs.getBoolean("failover", false),
             refresh = prefs.getBoolean("refresh", false),
@@ -37,7 +39,7 @@ class SmartApp : Application() {
         val old = settings.value
         val s = transform(old)
         prefs.edit().putString("mode", s.mode.name).putStringSet("packages", s.apps)
-            .putString("dns", s.dns).putBoolean("ipv6", s.ipv6).putBoolean("awg", s.awg)
+            .putString("dns", s.dns).putBoolean("ipv6", s.ipv6).putBoolean("awg", s.awg).putString("engine", s.engine.name)
             .putBoolean("reconnect", s.reconnect).putBoolean("failover", s.failover)
             .putBoolean("refresh", s.refresh).putString("theme", s.theme.name)
             .putString("language", s.language).putString("selected", s.selected).apply()

@@ -10,7 +10,11 @@
     <string name="permission">مجوز VPN اندروید رد یا لغو شد.</string>
     <string name="no_server">ابتدا یک سرور انتخاب کنید.</string>
     <string name="missing_apps">فهرست برنامه‌ها را بررسی کنید. حالت انتخابی به حداقل یک برنامهٔ نصب‌شده نیاز دارد.</string>
-    <string name="disabled_awg">برای این پیکربندی، AmneziaWG را در تنظیمات فعال کنید.</string>
+    <string name="engine">موتور اتصال</string>
+    <string name="engine_auto">خودکار</string>
+    <string name="engine_note">خودکار از نوع پروفایل پیروی می‌کند. AmneziaWG برای فایل عادی از هدرهای سازگار استفاده می‌کند. هدر و پدینگ اختصاصی به پشتیبانی سرور نیاز دارند.</string>
+    <string name="copy_log">کپی گزارش</string>
+    <string name="disabled_awg">برای این پروفایل حالت خودکار یا AmneziaWG را انتخاب کنید.</string>
     <string name="dns_error">در تنظیمات یک سرور DNS سازگار تعیین کنید.</string>
     <string name="profile_error">باز کردن پیکربندی ممکن نیست. دوباره آن را وارد کنید.</string>
     <string name="network_error">نشانی سرور پیدا نشد.</string>
@@ -102,4 +106,5 @@
     <string name="en">English</string>
     <string name="fa">فارسی</string>
     <string name="clipboard_note">محتوای اصلی حافظهٔ موقت ممکن است در دسترس صفحه‌کلید و تاریخچهٔ آن باقی بماند.</string>
+    <string name="pick_best">انتخاب کمترین تأخیر اندازه‌گیری‌شده</string>
 </resources>

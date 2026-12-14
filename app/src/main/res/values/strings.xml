@@ -10,7 +10,11 @@
     <string name="permission">Android VPN permission was denied or revoked.</string>
     <string name="no_server">Choose a server first.</string>
     <string name="missing_apps">Check the app list. Include needs at least one installed app.</string>
-    <string name="disabled_awg">Enable AmneziaWG in Settings for this profile.</string>
+    <string name="engine">VPN engine</string>
+    <string name="engine_auto">Auto</string>
+    <string name="engine_note">Auto follows the profile. AmneziaWG uses compatible headers with standard profiles. Custom headers and padding need matching server support.</string>
+    <string name="copy_log">Copy log</string>
+    <string name="disabled_awg">Select Auto or AmneziaWG for this profile.</string>
     <string name="dns_error">Set a compatible DNS server in Settings.</string>
     <string name="profile_error">Cannot unlock this profile. Import it again.</string>
     <string name="network_error">Cannot resolve the server address.</string>
@@ -102,4 +106,5 @@
     <string name="en">English</string>
     <string name="fa">فارسی</string>
     <string name="clipboard_note">The original clipboard content remains accessible to your keyboard and clipboard history.</string>
+    <string name="pick_best">Select lowest measured latency</string>
 </resources>

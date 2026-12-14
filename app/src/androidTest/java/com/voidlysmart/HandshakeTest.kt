@@ -39,13 +39,11 @@ class HandshakeTest {
                     val engine = if (useAwg) "AmneziaWG" else "WireGuard"
                     inst.sendStatus(0, android.os.Bundle().apply { putString("stream", "Starting $engine\n") })
                     // AWG client mode with junk packets only uses standard WG packet headers.
-                    val extra = if (useAwg) "Jc = 2\nJmin = 48\nJmax = 64" else ""
                     val profile = """
                         [Interface]
                         PrivateKey = ${pair.privateKey.toBase64()}
                         Address = 192.0.2.2/32
                         DNS = 192.0.2.1
-                        $extra
                         [Peer]
                         PublicKey = $server
                         Endpoint = 10.0.2.2:50128
@@ -55,6 +53,7 @@ class HandshakeTest {
                     val row = repo.add(profile, "CI").single()
                     try {
                         app.change { Settings(selected = row.id, awg = useAwg, reconnect = false,
+                            engine = if (useAwg) EngineMode.AmneziaWG else EngineMode.WireGuard,
                             mode = Split.Include, apps = setOf(app.packageName)) }
                         app.startForegroundService(service)
                         val result = withTimeout(35000) {
@@ -63,6 +62,8 @@ class HandshakeTest {
                         assertEquals("$engine session ${result.problem} ${Session.lastFault.orEmpty()}",
                             Phase.Connected, result.phase)
                         assertTrue(result.counters!!.handshake > 0)
+                        assertEquals(if (useAwg) Stage.AWG else Stage.WG,
+                            Session.events.value.first { it.stage == Stage.WG || it.stage == Stage.AWG }.stage)
                         DatagramSocket().use { socket ->
                             socket.soTimeout = 5000
                             socket.connect(InetAddress.getByName("192.0.2.1"), 50129)
