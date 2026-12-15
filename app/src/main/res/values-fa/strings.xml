@@ -131,4 +131,16 @@
     <string name="link_copied">لینک کانفیگ کپی شد</string>
     <string name="copy_v2ray">کپی برای v2rayNG</string>
     <string name="warn_v2ray">لینک WireGuard شامل کلید خصوصی است و ممکن است در تاریخچهٔ کلیپ‌بورد بماند. در v2rayNG ورود از کلیپ‌بورد را بزنید. تنظیمات مسیریابی و تفکیک برنامه‌ها منتقل نمی‌شوند.</string>
+    <string name="developer_name">توسعه‌دهنده · hamidnz2</string>
+    <string name="kill_switch">قطع اضطراری اینترنت (Kill Switch)</string>
+    <string name="kill_hint">یک بار وصل شوید. در تنظیمات VPN اندروید، چرخ‌دندهٔ کنار Voidly Smart را بزنید و «VPN همیشه روشن» و «مسدود کردن اتصال‌ها بدون VPN» را روشن کنید. در حالت قطع یا برای برنامه‌های خارج از تونل ممکن است اینترنت قطع شود.</string>
+    <string name="vpn_settings">تنظیمات VPN اندروید</string>
+    <string name="multi">انتخاب چندتایی</string>
+    <string name="select_all">انتخاب همه</string>
+    <string name="multi_warning">%1$d کانفیگ انتخاب‌شده حذف شود؟ اشتراک‌هایی که خالی شوند هم حذف خواهند شد. به‌روزرسانی سایر اشتراک‌ها ممکن است کانفیگ‌های حذف‌شده را برگرداند.</string>
+    <string name="scan_qr">اسکن QR</string>
+    <string name="qr_image">تصویر QR</string>
+    <string name="show_qr">نمایش کد QR</string>
+    <string name="warn_qr">کد QR شامل کلید خصوصی است. فقط به فرد مورد اعتماد نشان دهید.</string>
+    <string name="qr_error">ساخت QR ممکن نشد. از اشتراک‌گذاری فایل ‎.conf‎ استفاده کنید.</string>
 </resources>

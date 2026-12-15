@@ -8,7 +8,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import java.net.InetAddress
 
-class TunnelService : Service() {
+class TunnelService : VpnService() {
     private val app get() = application as SmartApp
     private val repo get() = app.repository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -16,7 +16,13 @@ class TunnelService : Service() {
     private var latestId = 0
     @Volatile private var stopping = false
     @Volatile private var stopFailed = false
-    override fun onBind(intent: Intent?) = null
+    override fun onRevoke() {
+        scope.launch {
+            stopping = true
+            running?.cancel()
+            stopSelf()
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latestId = startId
@@ -32,7 +38,9 @@ class TunnelService : Service() {
         stopping = false
         stopFailed = false
         Session.clearFault()
-        val settings = app.settings.value
+        val saved = app.settings.value
+        val systemStart = intent?.action == SERVICE_INTERFACE
+        val settings = if (systemStart) saved.copy(reconnect = true) else saved
         try {
             startForeground(17, notification(Phase.Connecting))
         } catch (_: Exception) {

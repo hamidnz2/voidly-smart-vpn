@@ -75,6 +75,17 @@ class ScreenTest {
         ui.onNodeWithText("Choose files").assertExists()
     }
 
+    @Test fun persianLogWithEvents() {
+        ui.runOnIdle {
+            ui.activity.app.change { it.copy(language = "fa") }
+            Session.note(Stage.WG)
+        }
+        ui.onNodeWithText("رویدادها").performClick()
+        ui.onNodeWithText("کپی گزارش").assertIsDisplayed()
+        ui.onNodeWithText("WG").assertIsDisplayed()
+        ui.runOnIdle { Session.clearHistory() }
+    }
+
     @Test fun changeLanguageAndTheme() {
         ui.onNodeWithText("Settings").performClick()
         ui.onNodeWithText("Dark").performClick()

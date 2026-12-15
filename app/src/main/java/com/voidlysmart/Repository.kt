@@ -80,6 +80,14 @@ class Repository(
 
     suspend fun refreshAll(): Boolean = dao.feeds().map { refresh(it.id) }.all { it }
 
+    suspend fun removeSelected(ids: Set<String>) = lock.withLock {
+        db.withTransaction {
+            val sources = ids.mapNotNull { dao.get(it)?.source }.toSet()
+            ids.forEach { dao.delete(it) }
+            sources.filter { dao.bySource(it).isEmpty() }.forEach { dao.deleteFeed(it) }
+        }
+    }
+
     suspend fun remove(row: Server) = lock.withLock {
         db.withTransaction {
             if (row.source != null) {

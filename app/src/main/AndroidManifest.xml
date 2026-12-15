@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
@@ -24,16 +26,20 @@
         </activity>
         <!-- Android grants systemExempted to the prepared VPN app. Lint only
              models the alarm permission alternative. Never request alarm access. -->
+        <activity android:name=".QrScanner" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
         <service android:name=".TunnelService" android:exported="false" android:foregroundServiceType="systemExempted"
-            tools:ignore="ForegroundServicePermission"/>
+            android:permission="android.permission.BIND_VPN_SERVICE" tools:ignore="ForegroundServicePermission">
+            <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true"/>
+        </service>
         <service android:name="com.wireguard.android.backend.GoBackend$VpnService"
             android:exported="false" android:permission="android.permission.BIND_VPN_SERVICE">
-            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+            <intent-filter tools:node="removeAll"/>
         </service>
         <service android:name=".AwgWorkerService" android:process=":awg" android:exported="false"/>
         <service android:name="org.amnezia.awg.backend.AbstractBackend$VpnService" android:process=":awg"
             android:exported="false" android:permission="android.permission.BIND_VPN_SERVICE">
-            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+            <intent-filter tools:node="removeAll"/>
         </service>
     </application>
 </manifest>

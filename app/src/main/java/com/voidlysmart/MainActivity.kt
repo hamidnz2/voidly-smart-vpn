@@ -139,6 +139,34 @@ class MainActivity : ComponentActivity() {
         if (uri == null) ops.exportId = null
     }
     private val backup = registerForActivityResult(OpenDocument()) { ops.restoreUri = it }
+    private val scan = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { result ->
+        result.contents?.let { text -> addQr { Profile.batch(ProfileLink.decode(text)).single().render() } }
+    }
+    private val imageQr = registerForActivityResult(OpenDocument()) { uri ->
+        if (uri != null) addQr {
+            val bytes = requireNotNull(contentResolver.openInputStream(uri)).use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    require(out.size() + n <= 12 * 1024 * 1024)
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+            Qr.fromImage(bytes)
+        }
+    }
+    private fun addQr(raw: () -> String) = ops.run(R.string.invalid) {
+        val row = app.repository.add(raw(), "QR").single()
+        app.change { it.copy(selected = row.id) }
+        R.string.imported
+    }
+    fun scanQr() = scan.launch(com.journeyapps.barcodescanner.ScanOptions()
+        .setCaptureActivity(QrScanner::class.java).setDesiredBarcodeFormats("QR_CODE")
+        .setBeepEnabled(false).setBarcodeImageEnabled(false).setOrientationLocked(false))
+    fun chooseQr() = imageQr.launch(arrayOf("image/*"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

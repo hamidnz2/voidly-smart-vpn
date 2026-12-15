@@ -42,13 +42,44 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     var favorites by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Server?>(null) }
     var sharing by remember { mutableStateOf<Pair<Server, ShareFormat>?>(null) }
+    var qr by remember { mutableStateOf<Server?>(null) }
+    var displayQr by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<String?>(null) }
     val names = remember { app.getSharedPreferences("feed_names", 0) }
     var titles by remember { mutableStateOf(names.all.toMap()) }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
     val shown = if (favorites) rows.filter { it.favorite } else rows
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
+    var selecting by remember(enabled, favorites) { mutableStateOf(false) }
+    var marked by remember(selecting) { mutableStateOf(emptySet<String>()) }
+    var confirm by remember(selecting) { mutableStateOf(false) }
+    fun mark(id: String) { marked = if (id in marked) marked - id else marked + id }
+    BackHandler(selecting) { selecting = false }
+    if (selecting) {
+        androidx.compose.material3.Surface {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton({ selecting = false }) { Text(tr(R.string.cancel)) }
+                TextButton({ marked = shown.map { it.id }.toSet() }) { Text(tr(R.string.select_all)) }
+                TextButton({ confirm = true }, enabled = marked.isNotEmpty()) {
+                    Text(tr(R.string.remove) + " (" + marked.size + ")", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+        if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+            title = { Text(tr(R.string.remove)) }, text = { Text(tr(R.string.multi_warning, marked.size)) },
+            confirmButton = { TextButton({
+                val ids = marked
+                selecting = false
+                ops.run {
+                    repo.removeSelected(ids)
+                    app.change { if (it.selected in ids) it.copy(selected = "") else it }
+                    0
+                }
+            }) { Text(tr(R.string.remove)) } },
+            dismissButton = { TextButton({ confirm = false }) { Text(tr(R.string.cancel)) } })
+    }
+    LazyColumn(Modifier.padding(top = if (selecting) 56.dp else 0.dp), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!selecting) item {
             DownloadAll(activity, enabled)
             OutlinedButton(onClick = add, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, null)
@@ -75,7 +106,10 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                     Session.clearFailure()
                     home()
                 }, enabled = enabled) { Text(tr(R.string.pick_best)) }
-                FilterChip(favorites, { favorites = !favorites }, { Text(tr(R.string.favorites)) })
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilterChip(favorites, { favorites = !favorites }, { Text(tr(R.string.favorites)) })
+                    TextButton({ selecting = true }, enabled = enabled && shown.isNotEmpty()) { Text(tr(R.string.multi)) }
+                }
                 Hint(tr(R.string.latency_note))
             }
             if (stale.isNotEmpty()) Text(tr(R.string.stale), color = MaterialTheme.colorScheme.error)
@@ -96,7 +130,10 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         Hint(members.size.toString())
                     }
-                    if (members.first().source != null) IconButton({ naming = group }) {
+                    if (selecting) {
+                        val ids = members.map { it.id }.toSet()
+                        Checkbox(marked.containsAll(ids), { marked = if (it) marked + ids else marked - ids })
+                    } else if (members.first().source != null) IconButton({ naming = group }) {
                         Icon(Icons.Default.Edit, tr(R.string.name_feed))
                     }
                 }
@@ -107,11 +144,13 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
                     border = if (chosen) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
                     Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { ops.run { repo.dao.star(row.id); 0 } }) {
+                        if (selecting) Checkbox(row.id in marked, { mark(row.id) })
+                        else IconButton(onClick = { ops.run { repo.dao.star(row.id); 0 } }) {
                             Icon(Icons.Default.Star, tr(R.string.star),
                                 tint = if (row.favorite) Color(0xFFEEA42C) else MaterialTheme.colorScheme.outline.copy(.45f))
                         }
                         Column(Modifier.weight(1f).clickable(enabled) {
+                            if (selecting) return@clickable mark(row.id)
                             app.change { it.copy(selected = row.id) }
                             Session.clearFailure()
                             home()
@@ -121,9 +160,10 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                             Hint((if (row.awg) "AmneziaWG" else "WireGuard") + " · " + latency(row))
                         }
                         if (chosen) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-                        Box {
+                        if (!selecting) Box {
                             IconButton({ menu = true }, enabled = !working) { Icon(Icons.Default.MoreVert, tr(R.string.more)) }
                             DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem({ Text(tr(R.string.show_qr)) }, { menu = false; qr = row })
                                 ShareFormat.entries.forEach { format ->
                                     if (format != ShareFormat.V2ray || !row.awg) {
                                         DropdownMenuItem({ Text(tr(format.action)) }, { menu = false; sharing = row to format })
@@ -137,6 +177,13 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                 }
             }
         }
+    }
+    qr?.let { row ->
+        if (displayQr) ProfileCode(row, activity) { displayQr = false; qr = null }
+        else AlertDialog(onDismissRequest = { qr = null }, title = { Text(tr(R.string.show_qr)) },
+            text = { Text(tr(R.string.warn_qr)) },
+            confirmButton = { TextButton({ displayQr = true }) { Text(tr(R.string.show_qr)) } },
+            dismissButton = { TextButton({ qr = null }) { Text(tr(R.string.cancel)) } })
     }
     naming?.let { id ->
         var title by remember(id) { mutableStateOf(names.getString(id, "").orEmpty()) }
@@ -174,6 +221,10 @@ fun Imports(activity: MainActivity, enabled: Boolean) {
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Panel {
             Hint(tr(R.string.guide))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(activity::scanQr, Modifier.weight(1f), enabled) { Text(tr(R.string.scan_qr)) }
+                OutlinedButton(activity::chooseQr, Modifier.weight(1f), enabled) { Text(tr(R.string.qr_image)) }
+            }
             Button(activity::importFiles, Modifier.fillMaxWidth(), enabled) { Text(tr(R.string.files)) }
             OutlinedButton(activity::importClipboard, Modifier.fillMaxWidth(), enabled) { Text(tr(R.string.clipboard)) }
             Hint(tr(R.string.clipboard_note))
@@ -293,7 +344,21 @@ fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
             }
         }
         Panel {
+            Text(tr(R.string.kill_switch), style = MaterialTheme.typography.titleMedium)
+            Hint(tr(R.string.kill_hint))
+            val context = LocalContext.current
+            OutlinedButton({
+                try {
+                    app.startActivity(android.content.Intent(android.provider.Settings.ACTION_VPN_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(context, R.string.retry_error, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(tr(R.string.vpn_settings)) }
+        }
+        Panel {
             Text(tr(R.string.about), style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.developer_name))
             Text(tr(R.string.app_name))
             val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() }
             Hint(tr(R.string.version_label, version))

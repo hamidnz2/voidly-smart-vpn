@@ -26,6 +26,14 @@ class SharingTest {
         assertTrue(runCatching { awg.v2rayLink("test") }.isFailure)
     }
 
+    @Test fun qrProfiles() {
+        for (extra in listOf("", "Jc = 2\nJmin = 48\nJmax = 64")) {
+            val raw = Profile.batch(profile(extra = extra)).single().render()
+            check(Qr.decode(Qr.pixels(raw, 900), 900, 900) == raw)
+        }
+        check(runCatching { Qr.decode(Qr.pixels("https://example.test", 500), 500, 500) }.isFailure)
+    }
+
     @Test fun linkRoundTrip() {
         val p = Profile.batch(profile(randomKey())).single().render()
         val link = ProfileLink.encode(p)

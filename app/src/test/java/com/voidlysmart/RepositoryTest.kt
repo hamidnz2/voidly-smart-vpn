@@ -51,7 +51,12 @@ class RepositoryTest {
             assertFalse(repo.refresh(source))
             assertTrue(repo.dao.feed(source)!!.error)
             assertEquals(2, repo.dao.observe().first().size)
-            repo.remove(updated)
+            val manual = repo.add(profile(), "Manual").single()
+            repo.removeSelected(setOf(manual.id, updated.id))
+            assertNull(repo.dao.get(manual.id))
+            assertEquals(1, repo.dao.bySource(source).size)
+            assertNotNull(repo.dao.feed(source))
+            repo.removeSelected(setOf(repo.dao.bySource(source).single().id))
             assertTrue(repo.dao.feeds().isEmpty())
             assertTrue(repo.dao.observe().first().isEmpty())
         } finally { db.close() }

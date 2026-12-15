@@ -58,6 +58,7 @@ fun SmartScreen(activity: MainActivity, prefs: Settings) {
     val rtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
     val dark = prefs.theme == Theme.Dark || (prefs.theme == Theme.System && isSystemInDarkTheme())
     CompositionLocalProvider(
+        androidx.activity.compose.LocalActivityResultRegistryOwner provides activity,
         LocalContext provides context,
         LocalConfiguration provides context.resources.configuration,
         LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr

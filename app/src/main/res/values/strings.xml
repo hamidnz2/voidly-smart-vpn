@@ -131,4 +131,16 @@
     <string name="link_copied">Profile link copied</string>
     <string name="copy_v2ray">Copy for v2rayNG</string>
     <string name="warn_v2ray">This WireGuard link contains the private key and may remain in clipboard history. Import from clipboard in v2rayNG. Routing and per-app rules do not transfer.</string>
+    <string name="developer_name">Developer · hamidnz2</string>
+    <string name="kill_switch">Kill Switch</string>
+    <string name="kill_hint">Connect once, then open Android VPN settings. Tap the gear next to Voidly Smart and enable Always-on VPN and Block connections without VPN. Internet access may stop while disconnected or for apps outside the tunnel.</string>
+    <string name="vpn_settings">Open Android VPN settings</string>
+    <string name="multi">Select multiple</string>
+    <string name="select_all">Select all</string>
+    <string name="multi_warning">Remove %1$d selected profiles? Empty subscriptions will also be removed. Remaining subscriptions can restore deleted profiles on refresh.</string>
+    <string name="scan_qr">Scan QR</string>
+    <string name="qr_image">QR image</string>
+    <string name="show_qr">Show QR code</string>
+    <string name="warn_qr">This QR code includes your private key. Only show it to a trusted person.</string>
+    <string name="qr_error">Cannot create QR. Try sharing a .conf file.</string>
 </resources>

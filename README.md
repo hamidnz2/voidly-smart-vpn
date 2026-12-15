@@ -1,4 +1,8 @@
-# Voidly Smart VPN · 0.5.2 debug
+# Voidly Smart VPN · 0.6.0 debug
+
+Developer · hamidnz2
+
+Use Servers → Add servers to scan a QR code or choose an image. Codes contain one plain WireGuard or AmneziaWG configuration, including its private key. Decoding takes place on the device. Never publish a QR code. Multi-select deletes only marked entries. Removing the last entry also deletes the corresponding subscription. Refreshing a retained subscription may restore profiles.
 
 Home uses a fixed viewport with a two-column layout for wide windows. The server list and settings still scroll.
 
@@ -14,7 +18,7 @@ The AWG backend and its Android VPN service share a private `:awg` process. The 
 
 [نقشهٔ معماری و آزمون‌ها](docs/ARCHITECTURE_FA.md) · [راهنمای فارسی ادامه با مدل سبک‌تر](docs/HANDOFF_FA.md)
 
-Native Kotlin and Compose client for Android 8+. This independent project is a development build. Do not rely on it for leak protection. There is no always-on mode or kill switch. During teardown, failure and retry the device can route traffic outside the VPN.
+Native Kotlin and Compose client for Android 8+. Android handles the kill switch. Connect once, then open Android VPN settings from Settings → Kill Switch. Enable Always-on VPN and Block connections without VPN for Voidly Smart. Without blocking enabled, teardown and retries can route traffic outside the tunnel. With blocking enabled, apps outside the VPN may lose internet access. This development build has not been verified for leak protection during reboot, connection failure or network changes.
 
 ## Build and verification
 
