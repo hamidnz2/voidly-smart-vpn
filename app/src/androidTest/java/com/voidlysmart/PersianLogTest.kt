@@ -24,10 +24,18 @@ class PersianLogTest {
             }
             fun find(id: Int): AccessibilityNodeInfo {
                 val label = fa.getString(id)
+                fun visit(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+                    if (node.text?.toString() == label) return node
+                    for (i in 0 until node.childCount) {
+                        val child = node.getChild(i) ?: continue
+                        visit(child)?.let { return it }
+                    }
+                    return null
+                }
                 repeat(40) {
                     val root = inst.uiAutomation.rootInActiveWindow
                     if (root?.packageName == app.packageName) {
-                        root.findAccessibilityNodeInfosByText(label)?.firstOrNull { it.text?.toString() == label }?.let { return it }
+                        visit(root)?.let { return it }
                     }
                     Thread.sleep(150)
                 }
