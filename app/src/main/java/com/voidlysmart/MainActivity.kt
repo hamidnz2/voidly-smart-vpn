@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
         val clip = getSystemService(ClipboardManager::class.java).primaryClip
         val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
         ops.run(R.string.invalid) {
-            val rows = app.repository.add(requireNotNull(text), "VPN")
+            val rows = app.repository.add(ProfileLink.decode(requireNotNull(text)), "VPN")
             app.change { it.copy(selected = rows.last().id) }
             R.string.imported
         }

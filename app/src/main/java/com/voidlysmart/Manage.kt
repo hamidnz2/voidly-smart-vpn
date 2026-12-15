@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
 
+internal fun serverGroups(rows: List<Server>) = rows.groupBy {
+    it.source ?: if (it.regionId() != null) "voidly" else "manual"
+}.toSortedMap()
+
 @Composable
 fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabled: Boolean,
             add: () -> Unit, home: () -> Unit) {
@@ -37,6 +41,11 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     val working by ops.working.collectAsStateWithLifecycle()
     var favorites by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Server?>(null) }
+    var sharing by remember { mutableStateOf<Pair<Server, Boolean>?>(null) }
+    var naming by remember { mutableStateOf<String?>(null) }
+    val names = remember { app.getSharedPreferences("feed_names", 0) }
+    var titles by remember { mutableStateOf(names.all.toMap()) }
+    var collapsed by remember { mutableStateOf(emptySet<String>()) }
     val shown = if (favorites) rows.filter { it.favorite } else rows
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -72,36 +81,77 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
             if (stale.isNotEmpty()) Text(tr(R.string.stale), color = MaterialTheme.colorScheme.error)
         }
         if (shown.isEmpty()) item { Hint(tr(if (favorites) R.string.none else R.string.guide)) }
-        items(shown, key = { it.id }) { row ->
-            var menu by remember { mutableStateOf(false) }
-            val chosen = selected == row.id
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
-                border = if (chosen) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
-                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { ops.run { repo.dao.star(row.id); 0 } }) {
-                        Icon(Icons.Default.Star, tr(R.string.star),
-                            tint = if (row.favorite) Color(0xFFEEA42C) else MaterialTheme.colorScheme.outline.copy(.45f))
+        serverGroups(shown).forEach { (group, members) ->
+            item(key = "group-$group") {
+                val title = when (group) {
+                    "manual" -> tr(R.string.manual_group)
+                    "voidly" -> "Voidly"
+                    else -> titles[group] as? String ?: tr(R.string.feed_group, group.take(8))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable {
+                        collapsed = if (group in collapsed) collapsed - group else collapsed + group
+                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (group in collapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp, null)
+                        Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Hint(members.size.toString())
                     }
-                    Column(Modifier.weight(1f).clickable(enabled) {
-                        app.change { it.copy(selected = row.id) }
-                        Session.clearFailure()
-                        home()
-                    }.padding(vertical = 12.dp)) {
-                        Text(location(row), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                        Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                        Hint((if (row.awg) "AmneziaWG" else "WireGuard") + " · " + latency(row))
+                    if (members.first().source != null) IconButton({ naming = group }) {
+                        Icon(Icons.Default.Edit, tr(R.string.name_feed))
                     }
-                    if (chosen) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
-                    Box {
-                        IconButton({ menu = true }, enabled = enabled) { Icon(Icons.Default.MoreVert, tr(R.string.more)) }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem({ Text(tr(R.string.export)) }, { menu = false; activity.export(row.id) })
-                            DropdownMenuItem({ Text(tr(R.string.remove)) }, { menu = false; removing = row })
+                }
+            }
+            if (group !in collapsed) items(members, key = { it.id }) { row ->
+                var menu by remember { mutableStateOf(false) }
+                val chosen = selected == row.id
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
+                    border = if (chosen) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
+                    Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { ops.run { repo.dao.star(row.id); 0 } }) {
+                            Icon(Icons.Default.Star, tr(R.string.star),
+                                tint = if (row.favorite) Color(0xFFEEA42C) else MaterialTheme.colorScheme.outline.copy(.45f))
+                        }
+                        Column(Modifier.weight(1f).clickable(enabled) {
+                            app.change { it.copy(selected = row.id) }
+                            Session.clearFailure()
+                            home()
+                        }.padding(vertical = 12.dp)) {
+                            Text(location(row), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                            Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            Hint((if (row.awg) "AmneziaWG" else "WireGuard") + " · " + latency(row))
+                        }
+                        if (chosen) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                        Box {
+                            IconButton({ menu = true }, enabled = !working) { Icon(Icons.Default.MoreVert, tr(R.string.more)) }
+                            DropdownMenu(menu, { menu = false }) {
+                                DropdownMenuItem({ Text(tr(R.string.share_conf)) }, { menu = false; sharing = row to false })
+                                DropdownMenuItem({ Text(tr(R.string.copy_link)) }, { menu = false; sharing = row to true })
+                                DropdownMenuItem({ Text(tr(R.string.export)) }, { menu = false; activity.export(row.id) })
+                                DropdownMenuItem({ Text(tr(R.string.remove)) }, { menu = false; removing = row }, enabled = enabled)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+    naming?.let { id ->
+        var title by remember(id) { mutableStateOf(names.getString(id, "").orEmpty()) }
+        AlertDialog(onDismissRequest = { naming = null }, title = { Text(tr(R.string.name_feed)) },
+            text = { OutlinedTextField(title, { if (it.length <= 36 && !it.contains("://")) title = it }, singleLine = true) },
+            confirmButton = { TextButton({
+                names.edit().putString(id, title.trim().ifEmpty { null }).apply()
+                titles = names.all.toMap()
+                naming = null
+            }) { Text(tr(R.string.save)) } },
+            dismissButton = { TextButton({ naming = null }) { Text(tr(R.string.cancel)) } })
+    }
+    sharing?.let { (row, link) ->
+        val action = if (link) R.string.copy_link else R.string.share_conf
+        AlertDialog(onDismissRequest = { sharing = null }, title = { Text(tr(action)) },
+            text = { Text(tr(if (link) R.string.warn_link else R.string.warn_conf)) },
+            confirmButton = { TextButton({ sharing = null; activity.share(row, link) }) { Text(tr(action)) } },
+            dismissButton = { TextButton({ sharing = null }) { Text(tr(R.string.cancel)) } })
     }
     removing?.let { row ->
         AlertDialog(onDismissRequest = { removing = null }, title = { Text(tr(R.string.remove)) },

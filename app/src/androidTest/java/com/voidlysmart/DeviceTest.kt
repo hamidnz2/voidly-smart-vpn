@@ -25,6 +25,26 @@ class DeviceTest {
         assertTrue(AwgBackend(context, NoopTunnelActionHandler()).version.isNotBlank())
     }
 
+    @Test fun shareEncryptedRowThroughProvider() {
+        fun key() = java.util.Base64.getEncoder().encodeToString(ByteArray(32).apply { java.security.SecureRandom().nextBytes(this) })
+        val text = """
+            [Interface]
+            PrivateKey = ${key()}
+            Address = 10.1.1.3/32
+            [Peer]
+            PublicKey = ${key()}
+            Endpoint = server.example:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+        val raw = Profile.batch(text).single().render()
+        val id = UUID.randomUUID().toString()
+        val row = Server(id, "Temporary", Vault.seal("profile/$id", raw), false)
+        val uri = ConfGrant.create(row, android.os.SystemClock.elapsedRealtime(), raw.toByteArray().size.toLong())
+        val read = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+        assertTrue(read == raw)
+        assertTrue(ProfileLink.decode(ProfileLink.encode(read)) == raw)
+    }
+
     @Test fun androidKeystoreAuthenticatedRoundTrip() {
         val token = UUID.randomUUID().toString()
         val sealed = Vault.seal("test", token)

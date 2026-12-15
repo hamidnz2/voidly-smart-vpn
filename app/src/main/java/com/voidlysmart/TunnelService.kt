@@ -163,6 +163,7 @@ class TunnelService : Service() {
             engine.start(text)
             Session.note(Stage.WaitHandshake)
             val start = SystemClock.elapsedRealtime()
+            val meter = SpeedMeter()
             var verified = false
             while (true) {
                 currentCoroutineContext().ensureActive()
@@ -181,8 +182,9 @@ class TunnelService : Service() {
                             app.change { it.copy(selected = row.id) }
                             verified = true
                         }
-                        publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000))
-                        delay(1500)
+                        publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000,
+                            speed = meter.sample(stats, elapsed)))
+                        delay(1000)
                     }
                 }
             }

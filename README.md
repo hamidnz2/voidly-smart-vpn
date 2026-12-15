@@ -1,4 +1,10 @@
-# Voidly Smart VPN · 0.5.0 debug
+# Voidly Smart VPN · 0.5.1 debug
+
+Home displays recent tunnel throughput using byte deltas and elapsed time, plus session totals. A dash means there are not yet two usable samples. Servers groups entries by subscription ID, with editable local nicknames. Voidly-issued entries use the existing Voidly label format. Manual files using the same naming pattern may appear there too.
+
+Use the server menu to share one normalized .conf through the Android chooser or copy a Voidly Smart link. Both formats contain the private key in recoverable form. The app marks the clip sensitive, but keyboards or clipboard history may retain it. The recipient imports the link via Paste from clipboard. The app registers no external link handler. The read grant checks a random URI and expires after two minutes, process exit or a new file share. Copies already received remain usable. For storage use encrypted export.
+
+Get all Voidly profiles requests available locations sequentially while the app remains open. It skips recognized current profiles, may stop at service limits, and can be cancelled between requests.
 
 The AWG backend and its Android VPN service share a private `:awg` process. The foreground coordinator binds to a non-exported AIDL service and checks the process ID. The worker checks the caller UID. A process boundary contains native crashes but shares the app UID and storage. Confirm actual connectivity with the instrumentation test before relying on this build. The previous build passed the WireGuard echo check and exited during AWG startup.
 

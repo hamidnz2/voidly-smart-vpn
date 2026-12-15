@@ -118,4 +118,15 @@
     <string name="about">About</string>
     <string name="version_label">Version %1$s</string>
     <string name="place_note">Manual locations are estimates based on server IP or naming. Offline data from sapics/ip-location-db, PDDL.</string>
+    <string name="download_speed">↓ Download</string>
+    <string name="upload_speed">↑ Upload</string>
+    <string name="per_second">%1$s/s</string>
+    <string name="manual_group">Manual imports</string>
+    <string name="feed_group">Subscription %1$s</string>
+    <string name="name_feed">Name subscription</string>
+    <string name="share_conf">Share .conf file</string>
+    <string name="copy_link">Copy profile link</string>
+    <string name="warn_conf">This file contains the private key. Only share with a trusted recipient. Anyone with the file can use the connection.</string>
+    <string name="warn_link">This unencrypted link contains the private key and may stay in clipboard history. Import in Voidly Smart using Paste from clipboard. Only share with someone you trust.</string>
+    <string name="link_copied">Profile link copied</string>
 </resources>

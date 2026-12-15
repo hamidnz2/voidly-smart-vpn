@@ -118,4 +118,15 @@
     <string name="about">دربارهٔ برنامه</string>
     <string name="version_label">نسخهٔ %1$s</string>
     <string name="place_note">مکان فایل دستی از روی IP یا نام سرور تخمین زده می‌شود. دادهٔ آفلاین از sapics/ip-location-db با مجوز PDDL است.</string>
+    <string name="download_speed">↓ دانلود</string>
+    <string name="upload_speed">↑ آپلود</string>
+    <string name="per_second">%1$s بر ثانیه</string>
+    <string name="manual_group">ورودی‌های دستی</string>
+    <string name="feed_group">اشتراک %1$s</string>
+    <string name="name_feed">نام‌گذاری اشتراک</string>
+    <string name="share_conf">اشتراک‌گذاری فایل ‎.conf‎</string>
+    <string name="copy_link">کپی لینک کانفیگ</string>
+    <string name="warn_conf">فایل شامل کلید خصوصی است. هر کس فایل را داشته باشد می‌تواند از اتصال استفاده کند. فقط برای گیرندهٔ مورد اعتماد بفرستید.</string>
+    <string name="warn_link">لینک رمزگذاری نشده و شامل کلید خصوصی است. ممکن است در تاریخچهٔ کلیپ‌بورد بماند. فقط برای فرد مورد اعتماد بفرستید. برای ورود در Voidly Smart از گزینهٔ چسباندن از کلیپ‌بورد استفاده کنید.</string>
+    <string name="link_copied">لینک کانفیگ کپی شد</string>
 </resources>

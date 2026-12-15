@@ -7,12 +7,29 @@ import kotlinx.coroutines.flow.update
 enum class Phase { Disconnected, Connecting, Connected, Failed, Reconnecting, Disconnecting }
 enum class Problem { Permission, NoServer, MissingApps, DisabledAwg, Dns, Profile, Network, Backend, Timeout, Lost, Foreground, Stop }
 
+data class Speed(val down: Long, val up: Long)
+
+internal class SpeedMeter {
+    private var previous: Counters? = null
+    private var time = 0L
+    fun sample(current: Counters?, now: Long): Speed? {
+        val last = previous
+        val ms = now - time
+        previous = current
+        time = now
+        if (last == null || current == null || ms <= 0 || current.rx < last.rx || current.tx < last.tx) return null
+        fun rate(bytes: Long) = (bytes * 1000.0 / ms).toLong()
+        return Speed(rate(current.rx - last.rx), rate(current.tx - last.tx))
+    }
+}
+
 data class Status(
     val phase: Phase = Phase.Disconnected,
     val id: String? = null,
     val problem: Problem? = null,
     val counters: Counters? = null,
-    val seconds: Long = 0
+    val seconds: Long = 0,
+    val speed: Speed? = null
 ) {
     val busy get() = phase != Phase.Failed && phase != Phase.Disconnected
 }

@@ -187,8 +187,18 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
                 } else Icon(Icons.Default.Add, null)
             }
         }
-        DownloadAll(activity, enabled && !state.busy)
         Panel {
+            Row(Modifier.fillMaxWidth()) {
+                listOf(R.string.download_speed to state.speed?.down, R.string.upload_speed to state.speed?.up)
+                    .forEach { (label, rate) ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Hint(tr(label))
+                            Text(rate?.let { tr(R.string.per_second, Formatter.formatShortFileSize(context, it)) } ?: "—",
+                                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+            }
+            HorizontalDivider()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 val counters = state.counters
                 val elapsed = String.format(Locale.ROOT, "%02d:%02d:%02d",
@@ -203,6 +213,7 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
                     }
             }
         }
+        DownloadAll(activity, enabled && !state.busy)
     }
 }
 
