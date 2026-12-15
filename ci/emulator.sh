@@ -6,7 +6,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 runner=com.voidlysmart.test/androidx.test.runner.AndroidJUnitRunner
 adb shell am instrument -w -e class com.voidlysmart.DeviceTest "$runner" | tee "$RUNNER_TEMP/native.txt"
-grep -q 'OK (2 tests)' "$RUNNER_TEMP/native.txt"
+grep -q 'OK (4 tests)' "$RUNNER_TEMP/native.txt"
 # Test-only equivalent of user consent on this isolated emulator.
 adb shell appops set com.voidlysmart ACTIVATE_VPN allow
 sudo ip link add dev vsmtest type wireguard

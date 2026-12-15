@@ -7,17 +7,18 @@ import android.os.*
 import android.provider.OpenableColumns
 import kotlinx.coroutines.*
 import java.io.FileNotFoundException
-import java.util.Base64
+import kotlin.io.encoding.Base64
 import java.util.UUID
 
 internal object ProfileLink {
     private const val prefix = "voidly://profile/v1#"
-    fun encode(config: String) = prefix + Base64.getUrlEncoder().withoutPadding().encodeToString(config.toByteArray())
+    private val codec = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+    fun encode(config: String) = prefix + codec.encode(config.toByteArray())
     fun decode(text: String): String {
         val input = text.trim()
         if (!input.startsWith(prefix)) return text
         require(input.length <= 180000)
-        val raw = Base64.getUrlDecoder().decode(input.removePrefix(prefix)).decodeToString(throwOnInvalidSequence = true)
+        val raw = codec.decode(input.removePrefix(prefix)).decodeToString(throwOnInvalidSequence = true)
         return Profile.batch(raw).single().render()
     }
 }

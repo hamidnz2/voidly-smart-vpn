@@ -1,61 +1,82 @@
-# Voidly Smart VPN · 0.6.0 debug
+# Voidly Smart VPN
 
-Developer · hamidnz2
+[Download APKs](https://github.com/hamidnz2/voidly-smart-vpn/releases/latest) · [فارسی](#فارسی) · [Android CI](https://github.com/hamidnz2/voidly-smart-vpn/actions/workflows/android.yml) · [Release workflow](https://github.com/hamidnz2/voidly-smart-vpn/actions/workflows/release.yml)
 
-Use Servers → Add servers to scan a QR code or choose an image. Codes contain one plain WireGuard or AmneziaWG configuration, including its private key. Decoding takes place on the device. Never publish a QR code. Multi-select deletes only marked entries. Removing the last entry also deletes the corresponding subscription. Refreshing a retained subscription may restore profiles.
+An independent Android client by **hamidnz2** for WireGuard and AmneziaWG. Manage subscriptions, view server countries offline, choose which apps use the VPN and inspect handshake events in English or Persian. This project has no official affiliation with Voidly or Amnezia.
 
-Home uses a fixed viewport with a two-column layout for wide windows. The server list and settings still scroll.
+## Choose an installer
 
-For standard WireGuard entries, select Copy for v2rayNG and import from clipboard in v2rayNG. The wireguard URI contains the private key and optional preshared key. Version 2.1.7 ignores the DNS parameter. Check routing, DNS and per-app settings in the receiving client. Use the original Voidly link or .conf for AWG.
+[**Universal APK for Android 7.0 and newer**](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-universal-android7plus.apk) is the safest choice if you are unsure about your CPU. Install just one file. ARMv7 and ARMv8 refer to CPU architectures. Android 7 and 8 refer to the operating system.
 
-Home displays recent tunnel throughput using byte deltas and elapsed time, plus session totals. A dash means there are not yet two usable samples. Servers groups entries by subscription ID, with editable local nicknames. Voidly-issued entries use the existing Voidly label format. Manual files using the same naming pattern may appear there too.
+| APK for v0.6.1 | Android | Intended use |
+|---|---|---|
+| [universal-android7plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-universal-android7plus.apk) | 7.0+ | All four supported ABIs |
+| [universal-android8plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-universal-android8plus.apk) | 8.0+ | All four ABIs with minimum API 26 |
+| [arm64-v8a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-arm64-v8a.apk) | 7.0+ | 64-bit ARM, including Samsung Galaxy A55 |
+| [armeabi-v7a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-armeabi-v7a.apk) | 7.0+ | 32-bit ARM |
+| [x86_64](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-x86_64.apk) | 7.0+ | 64-bit Intel devices and emulators |
+| [x86](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-x86.apk) | 7.0+ | 32-bit Intel devices and emulators |
 
-Use the server menu to share one normalized .conf through the Android chooser or copy a Voidly Smart link. Both formats contain the private key in recoverable form. The app marks the clip sensitive, but keyboards or clipboard history may retain it. The recipient imports the link via Paste from clipboard. The app registers no external link handler. The read grant checks a random URI and expires after two minutes, process exit or a new file share. Copies already received remain usable. For storage use encrypted export.
+All packages have the same application ID, release certificate and features. Minimum SDK indicates install eligibility. Hardware, OS and network behavior still need testing on each device. Use `adb shell getprop ro.product.cpu.abilist` to check supported ABIs. Compare your download against [SHA256SUMS.txt](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/SHA256SUMS.txt) with `sha256sum` or PowerShell `Get-FileHash`.
 
-Get all Voidly profiles requests available locations sequentially while the app remains open. It skips recognized current profiles, may stop at service limits, and can be cancelled between requests.
+**Release certificate SHA-256** `3324cd4ad7550aa3e4c3e7dbdf0c59a1f03d11064cb8ceca46fcbfc13d2230bf`
 
-The AWG backend and its Android VPN service share a private `:awg` process. The foreground coordinator binds to a non-exported AIDL service and checks the process ID. The worker checks the caller UID. A process boundary contains native crashes but shares the app UID and storage. Confirm actual connectivity with the instrumentation test before relying on this build. The previous build passed the WireGuard echo check and exited during AWG startup.
+**Migrating from debug builds** Android rejects an in-place update signed by a different key. Export each required profile as an encrypted `.vsmart` file and save your subscription sources separately before uninstalling any debug build. Uninstalling deletes local data. Backups exclude settings and feed URLs. Keep the existing installation until you have a recoverable backup.
 
-[نقشهٔ معماری و آزمون‌ها](docs/ARCHITECTURE_FA.md) · [راهنمای فارسی ادامه با مدل سبک‌تر](docs/HANDOFF_FA.md)
+## First connection
 
-Native Kotlin and Compose client for Android 8+. Android handles the kill switch. Connect once, then open Android VPN settings from Settings → Kill Switch. Enable Always-on VPN and Block connections without VPN for Voidly Smart. Without blocking enabled, teardown and retries can route traffic outside the tunnel. With blocking enabled, apps outside the VPN may lose internet access. This development build has not been verified for leak protection during reboot, connection failure or network changes.
+1. Open **Servers → Add servers**. Import a file, paste a profile, scan a QR code, choose a QR image or enter an HTTPS subscription. A GitHub file link is converted to the raw URL. Only use sources you trust. A provider can retain the private keys it distributes.
+2. Alternatively tap **Get all Voidly profiles**. The client generates each key pair locally and sends the public key, region and setup preferences to the [Voidly web generator](https://voidly.ai/vpn). Requests run sequentially with a six-second pause. The client skips recognized unexpired profiles, preserves completed imports on cancellation and stops on authentication or rate limits. The website integration can change. Run the action again to replace expired credentials. Scheduled renewal of Voidly sessions is unavailable.
+3. Pick a server and tap the power button. Accept the Android VPN prompt. Green means a fresh peer handshake. Confirm actual internet access separately. Rates and totals come from the tunnel counters.
+4. **Auto** matches the profile. **WireGuard** disables AWG. **AmneziaWG** can try a standard peer with client-side compatibility settings. Custom padding and headers require a matching server. See [AmneziaWG documentation](https://docs.amnezia.org/documentation/amnezia-wg/). The app cannot change server settings.
 
-## Build and verification
+## Servers and routing
 
-Open the project root in Android Studio or use JDK 21, SDK platform 36, Build Tools 35.0.0, platform-tools and the included Gradle 8.11.1 wrapper. Use `gradlew.bat` on Windows.
+- Use one interface and one peer per profile with an IPv4 address, endpoint, full IPv4 route and usable DNS. Multiple profiles may be concatenated or separated with `---`. Feeds may be Base64 encoded. Limits are 1 MiB and 64 profiles per feed. Redirects, scripts, proxy sections and partial IPv4 routes are rejected.
+- Server groups follow subscription IDs. Use the pencil to name a group. Multi-select removes marked profiles and deletes a feed when its last entry is removed. Refresh can restore removed entries from an existing feed. Single removal of a subscribed server removes the entire subscription after confirmation.
+- Measure latency while disconnected. A missing probe response is inconclusive. The fastest choice uses available measurements. Failover can switch providers. Recovery attempts are bounded. Auto-refresh schedules subscriptions every six hours through WorkManager.
+- **Separate apps** supports Disabled (all apps), Include (only selected apps) and Exclude (all except selected apps). Changes apply on reconnect. An empty Include selection is rejected. Imported application lists are stripped. Configure DNS with comma-separated IP addresses. IPv6 requires compatible addresses and routes.
+- **Kill Switch** opens Android VPN settings. After connecting once, select the gear next to Voidly Smart and enable both Always-on VPN and Block connections without VPN. Excluded apps may lose internet access. Check behavior after reboot, network changes and tunnel failure before depending on it. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn)
+
+## Privacy and troubleshooting
+
+Android Keystore protects AES-GCM keys for profiles and subscription URLs. Room stores labels, favorites and health separately. The app keeps the latest 100 events in memory. Use **Activity** to copy or save diagnostics. Review reports before posting them.
+
+**QR codes, clipboard links and shared .conf files contain the private key.** Anyone receiving them can use the credential. Use encrypted export for backups. The temporary file grant expires after two minutes or a new share. Recipients may retain copies. For standard profiles use **Copy for v2rayNG** and import from clipboard. Check DNS and routing in the receiving app.
+
+- No handshake within 20 seconds can indicate an unreachable peer, expired credentials, UDP restrictions or incompatible AWG parameters. Check the engine and endpoint with your provider.
+- A handshake with no browsing calls for checking DNS, routes, IPv6 and per-app settings. Android lockdown can prevent traffic outside the VPN.
+- Location estimates use bundled IPv4 and IPv6 server-country tables from [sapics/ip-location-db](https://github.com/sapics/ip-location-db) under [PDDL](https://opendatacommons.org/licenses/pddl/1-0/). The endpoint country can differ from the exit. Hostname and label hints are approximate. Rebuild with `python tools/country_index.py server-country-ipv4.csv server-country-ipv6.csv`.
+
+## فارسی
+
+**توسعه‌دهنده — hamidnz2** · [دانلود آخرین نسخه](https://github.com/hamidnz2/voidly-smart-vpn/releases/latest)
+
+اگر معماری گوشی را نمی‌دانید، فایل **universal-android7plus** را بگیرید. برای گوشی‌های ۶۴ بیتی ARM مانند A55، فایل **arm64-v8a** کوچک‌تر است. برای گوشی‌های ۳۲ بیتی ARM فایل **armeabi-v7a** مناسب است. عدد ۷ یا ۸ در نام معماری با نسخهٔ اندروید فرق دارد.
+
+**قبل از مهاجرت از Debug** از هر کانفیگ مورد نیاز خروجی رمزگذاری‌شده بگیرید و نشانی اشتراک‌ها را جداگانه نگه دارید. امضای انتشار با نسخهٔ آزمایشی فرق دارد. حذف برنامه داده‌های آن را پاک می‌کند.
+
+۱. از «سرورها ← افزودن سرور» فایل، اشتراک HTTPS، کلیپ‌بورد یا QR را وارد کنید. برای دریافت گروهی از دکمهٔ «دریافت همهٔ کانفیگ‌های Voidly» استفاده کنید. محدودیت سرویس ممکن است دریافت را متوقف کند.
+
+۲. سرور را انتخاب کنید و مجوز VPN اندروید را بدهید. رنگ سبز یعنی تبادل اولیه با همتا تأیید شده است. در صورت مشکل، وضعیت DNS، مسیر برنامه‌ها و صفحهٔ رویدادها را بررسی کنید.
+
+۳. برای قطع اضطراری، در تنظیمات VPN اندروید «VPN همیشه روشن» و «مسدود کردن اتصال‌ها بدون VPN» را فعال کنید. در این حالت ممکن است اینترنت برنامه‌های خارج از تونل قطع شود.
+
+۴. کد QR، لینک و فایل کانفیگ شامل کلید خصوصی هستند. آن‌ها را در مخزن عمومی یا گزارش خطا منتشر نکنید.
+
+## Build and release
+
+Use JDK 21, Android SDK 36, Build Tools 35.0.0 and the checked-in Gradle wrapper. Open the repository root in Android Studio. On Windows replace `./gradlew` with `.\gradlew.bat`.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
-./gradlew connectedDebugAndroidTest
+./gradlew assembleRelease -PreleaseAbis=true
+# Copy the five APKs from app/build/outputs/apk/release/ before the next build
+./gradlew assembleRelease -Pandroid8=true
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Each clean environment generates its own debug signer. Switching between differently signed builds may require uninstalling the old app and will remove local data. Export backups first.
+[Android CI](.github/workflows/android.yml) runs local tests, builds unsigned packages and exercises native backends against a disposable WireGuard peer on an Android emulator. Downloadable debug artifacts use a temporary signer. The public APKs use a separate offline release key.
 
-Actions builds the APK, verifies its signature and alignment and uploads it with SHA-256 for 14 days. The hosted emulator step loads both native libraries and tests Keystore. The additional handshake test only runs with the ephemeral peer created by the CI scripts. It exchanges public keys with a temporary Linux WireGuard interface, then checks a fresh handshake, a random UDP echo and incoming bytes in Android Include mode. The AWG check uses a compatible junk-only profile. This is not validation of a remote provider or a server using all AWG extensions. No device, account or provider secrets are required. For actual outcomes see the individual test reports and Actions run.
+For maintainers, sign the six APKs offline with Android Build Tools, verify their certificate, and stage them in a draft for the exact main commit SHA with the names above. Run [Publish Android release](.github/workflows/release.yml) on main with the draft ID. It checks CI, package identity, minimum SDKs, architectures, alignment and the pinned certificate before adding checksums and publishing. Never commit signing material or VPN credentials.
 
-## Connect
-
-1. Choose **Servers → Add servers**. Import one or more files, paste a profile explicitly, or supply an HTTPS subscription. A GitHub file URL is converted to raw content. Only use sources you trust. A source may know the private key it distributes and can replace profiles on refresh. Avoid public repositories containing private keys.
-2. Use one client interface and one peer per exit. Provide an IPv4 address, private key, peer public key, endpoint, full IPv4 route and usable DNS in the file or settings. Multiple profiles may be concatenated or separated with `---` and the feed can be Base64 encoded. Each request is limited to 1 MiB and 64 profiles. HTTP redirects, scripts, proxy sections, multi-peer configurations and partial IPv4 routes are rejected. DNS overrides take comma-separated IP literals. With IPv6 unavailable or disabled, the app removes IPv6 addresses, routes and DNS for the full-tunnel VPN.
-3. Choose Auto to match the profile, WireGuard to disable AWG, or AmneziaWG to run ordinary WireGuard files with compatibility headers and a short junk train. Custom header and padding settings must match the server. No profile is rewritten in storage. The log shows the actual engine and handshake stages and allows saving or copying sanitized events. The fastest button uses measured host latency among eligible, responsive exits. It cannot verify the tunnel. AWG uses the third-party [Android tunnel fork](https://central.sonatype.com/artifact/com.zaneschepke/amneziawg-android/2.3.7). The client cannot install a server, change its parameters or turn a standard endpoint into an AWG endpoint.
-4. Select **Settings → Separate apps**. Disabled covers all apps, Include covers only the selected apps, and Exclude covers all except the selection. Only launcher-visible apps are selectable. Missing selections fail closed at connection time. An empty Include selection is rejected. Imported routing lists are stripped. Changes take effect next connection.
-5. Choose an exit, tap power and accept the Android VPN prompt. The app uses the tunnel libraries’ protected Android VpnService implementations and a foreground coordinator. Green requires a fresh native peer handshake. Received and sent values are peer counters. They do not prove internet access. Keepalive is capped at 25 seconds to prompt a handshake and rekey during idle periods.
-6. Measure host reachability with the VPN off. The list sorts by measured response time. A host ignoring a probe is inconclusive. Handshake timeout is 20 seconds and a handshake older than three minutes triggers recovery. Optional failover uses favorites, health and latency. It may change providers. Reconnect is bounded to three rounds and requires an existing foreground session. Auto refresh uses WorkManager every six hours when idle and attempts to refresh a failing feed once per recovery cycle. Manual files need re-import. Removing a subscribed row removes that feed and its profiles.
-
-## Locations and quick actions
-
-Home and Servers offer a single action to fetch available Voidly regions. Requests run one at a time with a six-second pause. A saved unexpired region is skipped until its UTC expiration date unless flagged failed. Cancellation stops new requests and keeps completed imports. Rate limits and authentication failures stop the batch. The app preserves any current selection. Settings shows the installed version under About.
-
-The country estimate for manual imports uses bundled IPv4 and IPv6 server-country tables from [sapics/ip-location-db](https://github.com/sapics/ip-location-db) under [PDDL](https://opendatacommons.org/licenses/pddl/1-0/). Rebuild them using python tools/country_index.py server-country-ipv4.csv server-country-ipv6.csv. Hostname and label hints are less reliable. Measuring latency also uses the IP already resolved by that operation. No endpoint is sent to a geolocation API. A VPN endpoint can differ from its internet exit.
-
-## Voidly integration
-
-For AWG profiles without any H fields the parser supplies the [documented standard header values](https://docs.amnezia.org/documentation/amnezia-wg/). [Partial compatibility settings can cause native startup failures](https://github.com/wgtunnel/android/issues/1117). If you provide custom headers, include all four non-overlapping values or ranges. A positive Jc needs positive Jmin and Jmax. AWG 3.1-only fields are unsupported.
-
-Choose Add servers, check the available regions, then tap one city to request a single profile. The app checks [public availability](https://voidly.ai/vpn/agents) and follows the [web generator](https://voidly.ai/vpn) request format. It creates a new key pair on the device and posts only the public key alongside the region and setup preferences. It validates the returned WireGuard template and saves the completed profile encrypted. The website session route has no published third-party stability guarantee. Access or rate limits can block issuance. The app does not replay requests, use browser cookies or automate sign-in. Use the website if sign-in is required. Check the actual exit and expiry. [Renewal](https://voidly.ai/vpn/guide) requires a fresh config. No automatic renewal or bulk issuance is enabled.
-
-## Privacy and release checks
-
-The app never posts private keys. Keystore AES-GCM encrypts normalized profiles and subscription URLs with row-specific authenticated data. Room stores local labels, favorites and health outside the ciphertext. App selection and settings stay in private preferences. Activity history is limited to 100 in-memory status events. The app does not write peer details to logs. Native dependencies and the OS need independent review. Clipboard and original files are outside app control. Export creates an authenticated encrypted .vsmart backup using PBKDF2-HMAC-SHA256 with a random salt and 600,000 iterations. Use a strong, unique passphrase. Backups exclude device settings and feed URLs.
-
-Before shipping, review the [original audit and release gates](ROADMAP.md). Test DNS and IPv6 behavior under both transports, package changes, permission revocation, roaming, idle, process death, subscription rotation, full AWG server interoperation and native dependency logging. Use an independently managed release signer. Never store signing keys, real profiles or credentials in the repository.
+Built with Kotlin, Jetpack Compose, Room, WorkManager, Coroutines, [WireGuard Android](https://git.zx2c4.com/wireguard-android/), [AmneziaWG Android fork](https://central.sonatype.com/artifact/com.zaneschepke/amneziawg-android/2.3.7) and [ZXing](https://github.com/journeyapps/zxing-android-embedded). See [architecture notes](docs/ARCHITECTURE_FA.md) and [development roadmap](ROADMAP.md) for historical context.

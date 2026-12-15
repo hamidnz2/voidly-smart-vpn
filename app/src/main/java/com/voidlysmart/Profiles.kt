@@ -6,7 +6,7 @@ import org.amnezia.awg.config.Config as AmneziaConfig
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URI
-import java.util.Base64
+import kotlin.io.encoding.Base64
 
 enum class Split { Disabled, Include, Exclude }
 enum class EngineMode { Auto, WireGuard, AmneziaWG }
@@ -182,7 +182,7 @@ class Profile private constructor(
             val text = raw.removePrefix("\uFEFF").lineSequence().map { it.substringBefore('#').trim() }
                 .filter { it.isNotEmpty() && it != "---" }.joinToString("\n")
             val decoded = if ('[' !in text) {
-                Base64.getDecoder().decode(text.replace("\n", "")).decodeToString(throwOnInvalidSequence = true)
+                Base64.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(text.replace("\n", "")).decodeToString(throwOnInvalidSequence = true)
             } else text
             val clean = decoded.lineSequence().map { it.substringBefore('#').trim() }
                 .filter { it.isNotEmpty() && it != "---" }.joinToString("\n")
@@ -208,7 +208,7 @@ class Profile private constructor(
                 if (key == "includedapplications" || key == "excludedapplications") continue
                 require(key in names && (key in remoteFields) == inPeer && value.isNotBlank())
                 if (key in keyFields) {
-                    require(value.length == 44 && Base64.getDecoder().decode(value).let { bytes ->
+                    require(value.length == 44 && Base64.decode(value).let { bytes ->
                         bytes.size == 32 && bytes.any { it != 0.toByte() }
                     })
                 }

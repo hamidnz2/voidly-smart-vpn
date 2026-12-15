@@ -248,7 +248,7 @@ class MainActivity : ComponentActivity() {
         if (Session.current.value.busy) return
         try {
             if (VpnService.prepare(this) != null) return Session.fail(Problem.Permission)
-            startForegroundService(Intent(this, TunnelService::class.java))
+            androidx.core.content.ContextCompat.startForegroundService(this, Intent(this, TunnelService::class.java))
         } catch (_: Exception) { Session.fail(Problem.Foreground) }
     }
 }

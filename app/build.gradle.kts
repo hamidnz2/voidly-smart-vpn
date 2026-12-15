@@ -9,11 +9,19 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "com.voidlysmart"
-        minSdk = 26
+        minSdk = if (providers.gradleProperty("android8").isPresent) 26 else 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.6.0"
+        versionCode = 11
+        versionName = "0.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    splits {
+        abi {
+            isEnable = providers.gradleProperty("releaseAbis").isPresent
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
+        }
     }
     buildFeatures { compose = true; aidl = true }
     bundle.language.enableSplit = false

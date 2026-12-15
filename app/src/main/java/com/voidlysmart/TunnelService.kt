@@ -78,13 +78,18 @@ class TunnelService : VpnService() {
 
     private fun notification(phase: Phase): Notification {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel("tunnel", getString(R.string.app_name),
-            NotificationManager.IMPORTANCE_LOW))
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel("tunnel", getString(R.string.app_name),
+                NotificationManager.IMPORTANCE_LOW))
+        }
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val launch = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), flags)
         val stop = PendingIntent.getService(this, 2, Intent(this, TunnelService::class.java).setAction(STOP), flags)
         val resources = app.localized(app.settings.value.language)
-        return Notification.Builder(this, "tunnel")
+        @Suppress("DEPRECATION")
+        val builder = if (android.os.Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "tunnel")
+            else Notification.Builder(this)
+        return builder
             .setSmallIcon(R.drawable.ic_vpn).setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setContentTitle(getString(R.string.app_name))

@@ -1,0 +1,81 @@
+name: Publish Android release
+on:
+  workflow_dispatch:
+    inputs:
+      draft_id:
+        description: Numeric ID of the draft containing locally signed APKs
+        required: true
+        type: string
+permissions: {}
+concurrency: android-release
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'hamidnz2/voidly-smart-vpn'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      DRAFT: ${{ inputs.draft_id }}
+      CERT: 3324cd4ad7550aa3e4c3e7dbdf0c59a1f03d11064cb8ceca46fcbfc13d2230bf
+    steps:
+      - name: Check draft and CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$DRAFT" > draft.json
+          jq -e --arg sha "$GITHUB_SHA" '.draft and .target_commitish == $sha and (.assets | length == 6)' draft.json
+          tag=$(jq -r .tag_name draft.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          gh api "repos/$GH_REPO/actions/workflows/android.yml/runs?head_sha=$GITHUB_SHA&event=push" \
+            --jq '.workflow_runs[].id' | head -1 > run-id
+          run=$(cat run-id)
+          [[ "$run" =~ ^[0-9]+$ ]]
+          for attempt in {1..48}; do
+            result=$(gh api "repos/$GH_REPO/actions/runs/$run" --jq '.conclusion // "pending"')
+            if [[ "$result" != pending ]]; then break; fi
+            sleep 15
+          done
+          [[ "$result" == success ]]
+      - name: Verify signatures, package, Android versions and architectures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for variant in universal-android7plus universal-android8plus armeabi-v7a arm64-v8a x86 x86_64; do
+            file="Voidly-Smart-VPN-$TAG-$variant.apk"
+            id=$(jq -er --arg name "$file" '.assets[] | select(.name==$name).id' draft.json)
+            gh api "repos/$GH_REPO/releases/assets/$id" -H 'Accept: application/octet-stream' > "$file"
+            "$tools/apksigner" verify --print-certs "$file" > cert.txt
+            grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" cert.txt
+            "$tools/zipalign" -c -P 16 4 "$file"
+            "$tools/aapt" dump badging "$file" > info.txt
+            grep -F "package: name='com.voidlysmart'" info.txt | grep -F "versionName='${TAG#v}'"
+            ! grep -q '^application-debuggable' info.txt || exit 1
+            min=24
+            if [[ "$variant" == universal-android8plus ]]; then min=26; fi
+            grep -Fx "sdkVersion:'$min'" info.txt
+            if [[ "$variant" == universal-* ]]; then
+              for abi in armeabi-v7a arm64-v8a x86 x86_64; do grep '^native-code:' info.txt | grep -F "'$abi'"; done
+            else
+              grep -Fx "native-code: '$variant'" info.txt
+            fi
+          done
+          sha256sum *.apk > SHA256SUMS.txt
+      - name: Attach checksums and publish verified draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/releases/$DRAFT" > latest.json
+          diff <(jq -S '.assets | map([.id,.name,.size]) | sort' draft.json) <(jq -S '.assets | map([.id,.name,.size]) | sort' latest.json)
+          jq -e --arg tag "$TAG" --arg sha "$GITHUB_SHA" '.draft and .tag_name==$tag and .target_commitish==$sha' latest.json
+          gh api -X POST "https://uploads.github.com/repos/$GH_REPO/releases/$DRAFT/assets?name=SHA256SUMS.txt" \
+            -H 'Content-Type: text/plain' --input SHA256SUMS.txt --silent
+          gh api -X PATCH "repos/$GH_REPO/releases/$DRAFT" -F draft=false -f make_latest=true --jq .html_url

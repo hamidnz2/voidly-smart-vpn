@@ -1,5 +1,9 @@
 name: Android
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -10,11 +14,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify and unpack source on runner
-        if: hashFiles('gradlew') == ''
-        run: |
-          echo '2a6414b55b0a3a910631ad83a53ea3fa6a9b35f759cd5c11145c2efa754e45c9  android-source.zip' | sha256sum --check
-          unzip -q android-source.zip
+      - name: Check Gradle distribution pin
+        run: grep -Eq '^distributionSha256Sum=[0-9a-f]{64}$' gradle/wrapper/gradle-wrapper.properties
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -53,6 +54,33 @@ jobs:
           name: Android-reports
           path: app/build/reports/
           retention-days: 14
+  release-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Build Android 7+ universal and ABI packages
+        run: |
+          bash gradlew --no-daemon assembleRelease -PreleaseAbis=true
+          mkdir unsigned
+          cp app/build/outputs/apk/release/app-*-release-unsigned.apk unsigned/
+      - name: Build Android 8+ universal package
+        run: |
+          bash gradlew --no-daemon assembleRelease -Pandroid8=true
+          cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned/app-android8-release-unsigned.apk
+          test "$(find unsigned -name '*.apk' | wc -l)" -eq 6
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-for-offline-signing
+          path: unsigned/
+          retention-days: 3
   device:
     needs: verify
     runs-on: ubuntu-24.04

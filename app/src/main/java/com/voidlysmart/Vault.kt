@@ -47,10 +47,31 @@ object Vault {
 
     // Only passphrase-encrypted portable exports may reach a document provider.
     private const val MAGIC = "VSM1"
+    // Android 7 lacks the SHA-256 SecretKeyFactory on some providers.
+    // RFC 8018 section 5.2, exactly one SHA-256 block for AES-256.
+    internal fun legacyKdf(pass: CharArray, salt: ByteArray): ByteArray {
+        val buf = java.nio.charset.StandardCharsets.UTF_8.encode(java.nio.CharBuffer.wrap(pass))
+        val bytes = ByteArray(buf.remaining())
+        buf.get(bytes)
+        if (buf.hasArray()) buf.array().fill(0)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        try { mac.init(SecretKeySpec(bytes, "HmacSHA256")) } finally { bytes.fill(0) }
+        val u = mac.doFinal(salt + byteArrayOf(0, 0, 0, 1))
+        val block = u.copyOf()
+        try {
+            repeat(599_999) {
+                mac.update(u)
+                mac.doFinal(u, 0)
+                for (i in block.indices) block[i] = (block[i].toInt() xor u[i].toInt()).toByte()
+            }
+            return block
+        } finally { u.fill(0) }
+    }
     private fun derive(pass: CharArray, salt: ByteArray): SecretKey {
         val spec = PBEKeySpec(pass, salt, 600_000, 256)
         return try {
-            val raw = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            val raw = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
+                catch (_: java.security.NoSuchAlgorithmException) { legacyKdf(pass, salt) }
             try { SecretKeySpec(raw, "AES") } finally { raw.fill(0) }
         } finally { spec.clearPassword(); pass.fill(' ') }
     }

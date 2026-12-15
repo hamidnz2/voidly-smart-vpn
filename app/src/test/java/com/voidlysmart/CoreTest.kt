@@ -23,6 +23,14 @@ internal fun profile(publicKey: String = randomKey(), extra: String = "") = """
 """.trimIndent()
 
 class CoreTest {
+    @Test fun androidSevenExportMatchesProvider() {
+        val pass = "test-عبارت-123".toCharArray()
+        val salt = ByteArray(16) { it.toByte() }
+        val spec = javax.crypto.spec.PBEKeySpec(pass, salt, 600_000, 256)
+        val expected = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        assertArrayEquals(expected, Vault.legacyKdf(pass, salt))
+    }
+
     @Test fun diagnosticsIgnoreMessageArgumentsAndNestedCauses() {
         val secret = randomKey()
         val details = com.wireguard.android.backend.BackendException(
