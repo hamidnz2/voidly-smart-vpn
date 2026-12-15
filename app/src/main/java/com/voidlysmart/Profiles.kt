@@ -87,6 +87,17 @@ class Profile private constructor(
     private val port = peer.getValue("endpoint").substringAfterLast(':')
     private fun listOfIps(value: String) = value.split(',').map { it.trim() }
 
+    internal fun v2rayLink(label: String): String {
+        require(!awg)
+        fun escape(value: String) = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        val params = linkedMapOf(
+            "publickey" to identity, "address" to iface.getValue("address"),
+            "presharedkey" to peer["presharedkey"], "mtu" to iface["mtu"], "dns" to iface["dns"]
+        ).mapNotNull { (k, v) -> v?.let { k + "=" + escape(it.filterNot(Char::isWhitespace)) } }
+        return "wireguard://" + escape(iface.getValue("privatekey")) + "@" + peer.getValue("endpoint") +
+            "?" + params.joinToString("&") + "#" + escape(label)
+    }
+
     fun render(settings: Settings? = null, resolvedHost: String? = null): String {
         val client = iface.toMutableMap()
         val remote = peer.toMutableMap()

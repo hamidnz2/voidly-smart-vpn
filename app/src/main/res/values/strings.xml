@@ -129,4 +129,6 @@
     <string name="warn_conf">This file contains the private key. Only share with a trusted recipient. Anyone with the file can use the connection.</string>
     <string name="warn_link">This unencrypted link contains the private key and may stay in clipboard history. Import in Voidly Smart using Paste from clipboard. Only share with someone you trust.</string>
     <string name="link_copied">Profile link copied</string>
+    <string name="copy_v2ray">Copy for v2rayNG</string>
+    <string name="warn_v2ray">This WireGuard link contains the private key and may remain in clipboard history. Import from clipboard in v2rayNG. Routing and per-app rules do not transfer.</string>
 </resources>

@@ -13,6 +13,40 @@ import org.robolectric.annotation.Config
 class ScreenTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    private fun checkFit() {
+        ui.onAllNodes(hasScrollAction()).assertCountEquals(0)
+        val frame = ui.onNodeWithTag("homeBody").fetchSemanticsNode().boundsInRoot
+        for (text in listOf("Disconnected", "Add servers", "↓ Download", "↑ Upload", "00:00:00", "Get all Voidly profiles")) {
+            val node = ui.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
+            val rect = node.boundsInRoot
+            check(rect.top >= frame.top - 1 && rect.bottom <= frame.bottom + 1)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w320dp-h568dp-port")
+    fun smallPortrait() {
+        checkFit()
+        ui.runOnIdle { ui.activity.ops.batch.value = BatchState(4, 15, 2, 2, false, R.string.issue_login) }
+        checkFit()
+        ui.onNodeWithText("Continue").assertIsDisplayed().performClick()
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w740dp-h360dp-land")
+    fun shortLandscape() = checkFit()
+
+    @Test @Config(qualifiers = "en-rUS-w360dp-h780dp-port")
+    fun a55Persian() {
+        checkFit()
+        ui.runOnIdle {
+            ui.activity.app.change { it.copy(language = "fa") }
+            ui.activity.ops.batch.value = BatchState(3, 15, 2, 1, true)
+        }
+        ui.onAllNodes(hasScrollAction()).assertCountEquals(0)
+        val context = ui.activity.localized("fa")
+        listOf(R.string.disconnected, R.string.add, R.string.download_speed, R.string.upload_speed, R.string.cancel)
+            .forEach { ui.onNodeWithText(context.getString(it)).assertIsDisplayed() }
+    }
+
     @Test fun directDownloadAboutAndOfflineLookup() {
         ui.onNodeWithText("Get all Voidly profiles").assertExists()
         ui.onNodeWithText("Settings").performClick()

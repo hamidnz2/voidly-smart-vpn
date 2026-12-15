@@ -83,7 +83,7 @@ internal fun Operations.downloadAll(app: SmartApp) = run(R.string.issue_failed) 
 }
 
 @Composable
-fun DownloadAll(activity: MainActivity, enabled: Boolean) {
+fun DownloadAll(activity: MainActivity, enabled: Boolean, inline: Boolean = false) {
     val ops = activity.ops
     val current by ops.batch.collectAsStateWithLifecycle()
     val active = current?.running == true
@@ -96,10 +96,14 @@ fun DownloadAll(activity: MainActivity, enabled: Boolean) {
         if (active && progress.total > 0) {
             LinearProgressIndicator(progress = { progress.done.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth())
         }
-        Hint(tr(R.string.batch_summary, progress.done, progress.total, progress.added, progress.skipped))
-        progress.message?.let { Hint(tr(it)) }
-        TextButton(onClick = { if (active) ops.stopBatch = true else ops.batch.value = null }) {
-            Text(tr(if (active) R.string.cancel else R.string.ok))
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Column(if (inline) Modifier.weight(1f) else Modifier.weight(1f, fill = false)) {
+                Hint(tr(R.string.batch_summary, progress.done, progress.total, progress.added, progress.skipped))
+                progress.message?.let { Hint(tr(it)) }
+            }
+            TextButton(onClick = { if (active) ops.stopBatch = true else ops.batch.value = null }) {
+                Text(tr(if (active) R.string.cancel else R.string.ok))
+            }
         }
     }
 }

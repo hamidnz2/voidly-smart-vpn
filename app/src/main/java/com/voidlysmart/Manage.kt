@@ -41,7 +41,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     val working by ops.working.collectAsStateWithLifecycle()
     var favorites by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Server?>(null) }
-    var sharing by remember { mutableStateOf<Pair<Server, Boolean>?>(null) }
+    var sharing by remember { mutableStateOf<Pair<Server, ShareFormat>?>(null) }
     var naming by remember { mutableStateOf<String?>(null) }
     val names = remember { app.getSharedPreferences("feed_names", 0) }
     var titles by remember { mutableStateOf(names.all.toMap()) }
@@ -124,8 +124,11 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         Box {
                             IconButton({ menu = true }, enabled = !working) { Icon(Icons.Default.MoreVert, tr(R.string.more)) }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text(tr(R.string.share_conf)) }, { menu = false; sharing = row to false })
-                                DropdownMenuItem({ Text(tr(R.string.copy_link)) }, { menu = false; sharing = row to true })
+                                ShareFormat.entries.forEach { format ->
+                                    if (format != ShareFormat.V2ray || !row.awg) {
+                                        DropdownMenuItem({ Text(tr(format.action)) }, { menu = false; sharing = row to format })
+                                    }
+                                }
                                 DropdownMenuItem({ Text(tr(R.string.export)) }, { menu = false; activity.export(row.id) })
                                 DropdownMenuItem({ Text(tr(R.string.remove)) }, { menu = false; removing = row }, enabled = enabled)
                             }
@@ -146,11 +149,10 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
             }) { Text(tr(R.string.save)) } },
             dismissButton = { TextButton({ naming = null }) { Text(tr(R.string.cancel)) } })
     }
-    sharing?.let { (row, link) ->
-        val action = if (link) R.string.copy_link else R.string.share_conf
-        AlertDialog(onDismissRequest = { sharing = null }, title = { Text(tr(action)) },
-            text = { Text(tr(if (link) R.string.warn_link else R.string.warn_conf)) },
-            confirmButton = { TextButton({ sharing = null; activity.share(row, link) }) { Text(tr(action)) } },
+    sharing?.let { (row, format) ->
+        AlertDialog(onDismissRequest = { sharing = null }, title = { Text(tr(format.action)) },
+            text = { Text(tr(format.warning)) },
+            confirmButton = { TextButton({ sharing = null; activity.share(row, format) }) { Text(tr(format.action)) } },
             dismissButton = { TextButton({ sharing = null }) { Text(tr(R.string.cancel)) } })
     }
     removing?.let { row ->

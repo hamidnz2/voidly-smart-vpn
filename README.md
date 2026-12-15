@@ -1,4 +1,8 @@
-# Voidly Smart VPN · 0.5.1 debug
+# Voidly Smart VPN · 0.5.2 debug
+
+Home uses a fixed viewport with a two-column layout for wide windows. The server list and settings still scroll.
+
+For standard WireGuard entries, select Copy for v2rayNG and import from clipboard in v2rayNG. The wireguard URI contains the private key and optional preshared key. Version 2.1.7 ignores the DNS parameter. Check routing, DNS and per-app settings in the receiving client. Use the original Voidly link or .conf for AWG.
 
 Home displays recent tunnel throughput using byte deltas and elapsed time, plus session totals. A dash means there are not yet two usable samples. Servers groups entries by subscription ID, with editable local nicknames. Voidly-issued entries use the existing Voidly label format. Manual files using the same naming pattern may appear there too.
 

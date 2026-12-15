@@ -69,14 +69,25 @@ class ConfProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = throw UnsupportedOperationException()
 }
 
-internal fun MainActivity.share(row: Server, link: Boolean) {
+internal enum class ShareFormat(val action: Int, val warning: Int) {
+    Conf(R.string.share_conf, R.string.warn_conf),
+    Internal(R.string.copy_link, R.string.warn_link),
+    V2ray(R.string.copy_v2ray, R.string.warn_v2ray)
+}
+
+internal fun MainActivity.share(row: Server, format: ShareFormat) {
     val activity = this
     ops.run {
-        val config = app.repository.read(row).render()
+        val profile = app.repository.read(row)
+        val config = when (format) {
+            ShareFormat.Conf -> profile.render()
+            ShareFormat.Internal -> ProfileLink.encode(profile.render())
+            ShareFormat.V2ray -> profile.v2rayLink(row.label)
+        }
         withContext(Dispatchers.Main) {
             check(!activity.isFinishing && !activity.isDestroyed)
-            if (link) {
-                val clip = ClipData.newPlainText("VPN", ProfileLink.encode(config))
+            if (format != ShareFormat.Conf) {
+                val clip = ClipData.newPlainText("VPN", config)
                 clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 R.string.link_copied

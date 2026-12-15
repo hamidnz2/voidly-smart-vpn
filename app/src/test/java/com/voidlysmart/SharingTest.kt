@@ -9,6 +9,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SharingTest {
+    @Test fun v2rayNgWireguardFields() {
+        val key = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { -5 })
+        val config = profile(key, "MTU = 1320").replace(Regex("PrivateKey = .*"), "PrivateKey = " + key)
+            .replace("[Peer]", "[Peer]\nPresharedKey = " + key).replace("server.example", "[2001:db8::1]")
+        val uri = java.net.URI(Profile.batch(config).single().v2rayLink("DE 1"))
+        val args = uri.rawQuery.split("&").associate {
+            it.substringBefore("=") to java.net.URLDecoder.decode(it.substringAfter("="), "UTF-8")
+        }
+        check(uri.scheme == "wireguard" && uri.userInfo == key && uri.port == 51820)
+        check(uri.host.contains("2001:db8::1") && uri.fragment == "DE 1")
+        check(args["publickey"] == key && args["presharedkey"] == key)
+        check(args["address"] == "10.1.1.3/32,fd00::3/128" && args["mtu"] == "1320")
+        check(args["dns"] == "10.1.1.1,fd00::1")
+        val awg = Profile.batch(profile(extra = "Jc = 2\nJmin = 48\nJmax = 64")).single()
+        assertTrue(runCatching { awg.v2rayLink("test") }.isFailure)
+    }
+
     @Test fun linkRoundTrip() {
         val p = Profile.batch(profile(randomKey())).single().render()
         val link = ProfileLink.encode(p)

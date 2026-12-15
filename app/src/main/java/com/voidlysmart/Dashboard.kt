@@ -160,60 +160,108 @@ fun latency(row: Server): String = when {
 @Composable
 private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: Boolean, toggle: () -> Unit, choose: () -> Unit) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Power(state.phase, enabled, toggle)
-        Text(tr(state.phase.title()), style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        if (state.problem != null) Text(tr(state.problem.title()), color = MaterialTheme.colorScheme.error)
-        else Hint(tr(when (state.phase) {
-            Phase.Connected -> R.string.verified
-            Phase.Connecting, Phase.Reconnecting -> R.string.waiting
-            Phase.Disconnecting -> R.string.disconnecting
-            else -> if (row == null) R.string.empty else R.string.connect
-        }))
-        Surface(onClick = choose, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
-            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(row?.let { location(it) } ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium)
-                    if (row != null) Hint(row.label)
+    val progress by activity.ops.batch.collectAsStateWithLifecycle()
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("homeBody")) {
+        val wide = maxWidth > maxHeight * 1.25f
+        val compact = wide || maxHeight < 560.dp || progress != null
+        val gap = if (compact) 4.dp else 10.dp
+        val powerSize = (maxHeight - when {
+            wide -> 88.dp
+            progress != null -> 365.dp
+            compact -> 290.dp
+            else -> 390.dp
+        }).coerceIn(100.dp, 242.dp)
+        val connection: @Composable ColumnScope.() -> Unit = {
+            Box(Modifier.size(powerSize), contentAlignment = Alignment.Center) {
+                Power(state.phase, enabled, toggle)
+            }
+            Text(tr(state.phase.title()), style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (state.problem != null) Text(tr(state.problem.title()), color = MaterialTheme.colorScheme.error)
+            else Hint(tr(when (state.phase) {
+                Phase.Connected -> R.string.verified
+                Phase.Connecting, Phase.Reconnecting -> R.string.waiting
+                Phase.Disconnecting -> R.string.disconnecting
+                else -> if (row == null) R.string.empty else R.string.connect
+            }))
+        }
+        val controls: @Composable ColumnScope.() -> Unit = {
+            Surface(onClick = choose, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(row?.let { location(it) } ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium)
+                        if (row != null) Hint(row.label)
+                    }
+                    if (row != null) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Hint(tr(R.string.latency))
+                            Text(latency(row))
+                        }
+                    } else Icon(Icons.Default.Add, null)
                 }
-                if (row != null) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Hint(tr(R.string.latency))
-                        Text(latency(row))
+            }
+            Surface(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(if (compact) 6.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf(R.string.download_speed to state.speed?.down, R.string.upload_speed to state.speed?.up)
+                            .forEach { (label, rate) ->
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Hint(tr(label))
+                                    Text(rate?.let { tr(R.string.per_second, Formatter.formatShortFileSize(context, it)) } ?: "—",
+                                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                     }
-                } else Icon(Icons.Default.Add, null)
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        val counters = state.counters
+                        val elapsed = String.format(Locale.ROOT, "%02d:%02d:%02d",
+                            state.seconds / 3600, state.seconds / 60 % 60, state.seconds % 60)
+                        listOf(R.string.rx to counters?.let { Formatter.formatShortFileSize(context, it.rx) },
+                            R.string.time to elapsed, R.string.tx to counters?.let { Formatter.formatShortFileSize(context, it.tx) })
+                            .forEach { (title, value) ->
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Hint(tr(title))
+                                    Text(value ?: "—", fontWeight = FontWeight.Medium, maxLines = 1, fontSize = 14.sp)
+                                }
+                            }
+                    }
+                }
+            }
+            DownloadAll(activity, enabled && !state.busy, inline = true)
+        }
+        FitHome {
+            val arrangement = Arrangement.spacedBy(gap)
+            if (wide) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(.4f), arrangement, Alignment.CenterHorizontally, connection)
+                    Column(Modifier.weight(.6f), arrangement, Alignment.CenterHorizontally, controls)
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 10.dp else 18.dp),
+                    arrangement, Alignment.CenterHorizontally) {
+                    connection()
+                    controls()
+                }
             }
         }
-        Panel {
-            Row(Modifier.fillMaxWidth()) {
-                listOf(R.string.download_speed to state.speed?.down, R.string.upload_speed to state.speed?.up)
-                    .forEach { (label, rate) ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Hint(tr(label))
-                            Text(rate?.let { tr(R.string.per_second, Formatter.formatShortFileSize(context, it)) } ?: "—",
-                                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-            }
-            HorizontalDivider()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                val counters = state.counters
-                val elapsed = String.format(Locale.ROOT, "%02d:%02d:%02d",
-                    state.seconds / 3600, state.seconds / 60 % 60, state.seconds % 60)
-                listOf(R.string.rx to counters?.let { Formatter.formatShortFileSize(context, it.rx) },
-                    R.string.time to elapsed, R.string.tx to counters?.let { Formatter.formatShortFileSize(context, it.tx) })
-                    .forEach { (title, value) ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Hint(tr(title))
-                            Text(value ?: "—", fontWeight = FontWeight.Medium, maxLines = 1, fontSize = 14.sp)
-                        }
-                    }
+    }
+}
+
+// Measure every section before fitting unusually small windows or large font settings.
+@Composable
+private fun FitHome(content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content = content, modifier = Modifier.fillMaxSize()) { children, bounds ->
+        val body = children.single().measure(bounds.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val scale = minOf(1f, bounds.maxHeight.toFloat() / body.height.coerceAtLeast(1))
+        layout(bounds.maxWidth, bounds.maxHeight) {
+            body.placeWithLayer((bounds.maxWidth - body.width) / 2, (bounds.maxHeight - body.height) / 2) {
+                scaleX = scale
+                scaleY = scale
             }
         }
-        DownloadAll(activity, enabled && !state.busy)
     }
 }
 
