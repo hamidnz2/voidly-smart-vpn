@@ -111,4 +111,11 @@
     <string name="issue_failed">Could not issue or verify a profile.</string>
     <string name="issue_login">Sign in or check access on the official website.</string>
     <string name="issue_limit">Request limit reached. Try later.</string>
+    <string name="batch_action">Get all Voidly profiles</string>
+    <string name="batch_summary">%1$d of %2$d checked · %3$d added · %4$d already saved</string>
+    <string name="batch_stopped">Stopped. Saved profiles are safe.</string>
+    <string name="place_unknown">Unknown location</string>
+    <string name="about">About</string>
+    <string name="version_label">Version %1$s</string>
+    <string name="place_note">Manual locations are estimates based on server IP or naming. Offline data from sapics/ip-location-db, PDDL.</string>
 </resources>

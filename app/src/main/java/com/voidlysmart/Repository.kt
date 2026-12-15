@@ -89,12 +89,13 @@ class Repository(
         }
     }
 
-    suspend fun measure() = coroutineScope {
+    suspend fun measure(onResolved: (Server, InetAddress) -> Unit = { _, _ -> }) = coroutineScope {
         dao.observe().first().chunked(4).forEach { group ->
             group.map { row ->
                 async(Dispatchers.IO) {
                     val ms = try {
                         val address = InetAddress.getByName(read(row).host)
+                        onResolved(row, address)
                         val start = System.nanoTime()
                         if (address.isReachable(1600)) ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1)
                         else null

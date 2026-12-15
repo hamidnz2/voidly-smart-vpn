@@ -111,4 +111,11 @@
     <string name="issue_failed">صدور یا بررسی پروفایل موفق نبود.</string>
     <string name="issue_login">ورود به حساب یا بررسی دسترسی در سایت رسمی لازم است.</string>
     <string name="issue_limit">به سقف درخواست رسیدید. بعداً امتحان کنید.</string>
+    <string name="batch_action">دریافت همهٔ کانفیگ‌های Voidly</string>
+    <string name="batch_summary">بررسی %1$d از %2$d · %3$d جدید · %4$d موجود</string>
+    <string name="batch_stopped">دریافت متوقف شد. کانفیگ‌های ذخیره‌شده باقی ماندند.</string>
+    <string name="place_unknown">مکان نامشخص</string>
+    <string name="about">دربارهٔ برنامه</string>
+    <string name="version_label">نسخهٔ %1$s</string>
+    <string name="place_note">مکان فایل دستی از روی IP یا نام سرور تخمین زده می‌شود. دادهٔ آفلاین از sapics/ip-location-db با مجوز PDDL است.</string>
 </resources>

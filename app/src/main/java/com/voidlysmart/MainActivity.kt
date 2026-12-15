@@ -66,6 +66,8 @@ fun Problem.title() = when (this) {
 
 class Operations : ViewModel() {
     val notices = Channel<Int>(Channel.BUFFERED)
+    @Volatile var stopBatch = false
+    val batch = MutableStateFlow<BatchState?>(null)
     val working = MutableStateFlow(false)
     val regions = MutableStateFlow<Observation?>(null)
     var exportId by mutableStateOf<String?>(null)

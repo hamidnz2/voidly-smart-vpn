@@ -1,4 +1,4 @@
-# Voidly Smart VPN · 0.4.1 debug
+# Voidly Smart VPN · 0.5.0 debug
 
 The AWG backend and its Android VPN service share a private `:awg` process. The foreground coordinator binds to a non-exported AIDL service and checks the process ID. The worker checks the caller UID. A process boundary contains native crashes but shares the app UID and storage. Confirm actual connectivity with the instrumentation test before relying on this build. The previous build passed the WireGuard echo check and exited during AWG startup.
 
@@ -27,6 +27,12 @@ Actions builds the APK, verifies its signature and alignment and uploads it with
 4. Select **Settings → Separate apps**. Disabled covers all apps, Include covers only the selected apps, and Exclude covers all except the selection. Only launcher-visible apps are selectable. Missing selections fail closed at connection time. An empty Include selection is rejected. Imported routing lists are stripped. Changes take effect next connection.
 5. Choose an exit, tap power and accept the Android VPN prompt. The app uses the tunnel libraries’ protected Android VpnService implementations and a foreground coordinator. Green requires a fresh native peer handshake. Received and sent values are peer counters. They do not prove internet access. Keepalive is capped at 25 seconds to prompt a handshake and rekey during idle periods.
 6. Measure host reachability with the VPN off. The list sorts by measured response time. A host ignoring a probe is inconclusive. Handshake timeout is 20 seconds and a handshake older than three minutes triggers recovery. Optional failover uses favorites, health and latency. It may change providers. Reconnect is bounded to three rounds and requires an existing foreground session. Auto refresh uses WorkManager every six hours when idle and attempts to refresh a failing feed once per recovery cycle. Manual files need re-import. Removing a subscribed row removes that feed and its profiles.
+
+## Locations and quick actions
+
+Home and Servers offer a single action to fetch available Voidly regions. Requests run one at a time with a six-second pause. A saved unexpired region is skipped until its UTC expiration date unless flagged failed. Cancellation stops new requests and keeps completed imports. Rate limits and authentication failures stop the batch. The app preserves any current selection. Settings shows the installed version under About.
+
+The country estimate for manual imports uses bundled IPv4 and IPv6 server-country tables from [sapics/ip-location-db](https://github.com/sapics/ip-location-db) under [PDDL](https://opendatacommons.org/licenses/pddl/1-0/). Rebuild them using python tools/country_index.py server-country-ipv4.csv server-country-ipv6.csv. Hostname and label hints are less reliable. Measuring latency also uses the IP already resolved by that operation. No endpoint is sent to a geolocation API. A VPN endpoint can differ from its internet exit.
 
 ## Voidly integration
 

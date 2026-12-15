@@ -1,0 +1,105 @@
+package com.voidlysmart
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource as tr
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+data class BatchState(val done: Int, val total: Int, val added: Int, val skipped: Int,
+                      val running: Boolean, val message: Int? = null)
+
+internal fun currentRegions(rows: List<Server>, today: LocalDate): Set<String> =
+    rows.filter { !it.failed && it.source == null }.mapNotNull { row ->
+        val expiry = runCatching { LocalDate.parse(row.label.substringAfterLast(' ')) }.getOrNull()
+        if (expiry != null && expiry > today) row.regionId() else null
+    }.toSet()
+
+internal suspend fun fetchBatch(ids: List<String>, existing: Set<String>,
+    stop: () -> Boolean, emit: (BatchState) -> Unit, pause: suspend () -> Unit = { delay(6000) },
+    issue: suspend (String) -> String?) {
+    val items = ids.filter { it.isNotBlank() }.distinct()
+    val seen = existing.toMutableSet()
+    var done = 0
+    var added = 0
+    var skipped = 0
+    var sent = false
+    var error: Int? = null
+    fun report(running: Boolean) = emit(BatchState(done, items.size, added, skipped, running, error))
+    report(true)
+    for (id in items) {
+        if (stop()) break
+        if (id in seen) skipped++ else {
+            if (sent) pause()
+            if (stop()) break
+            sent = true
+            try {
+                issue(id)?.let { seen.add(it) }
+                added++
+            } catch (e: CancellationException) { throw e }
+            catch (e: IssuanceError) {
+                error = when (e.status) {
+                    401, 403 -> R.string.issue_login
+                    429 -> R.string.issue_limit
+                    else -> R.string.issue_failed
+                }
+                if (e.status != 404 && e.status != 409) break
+            } catch (_: Exception) { error = R.string.issue_failed; break }
+        }
+        done++
+        report(true)
+    }
+    if (stop()) error = R.string.batch_stopped
+    if (items.isEmpty()) error = R.string.none
+    report(false)
+}
+
+internal fun Operations.downloadAll(app: SmartApp) = run(R.string.issue_failed) {
+    stopBatch = false
+    batch.value = BatchState(0,0,0,0,true)
+    try {
+        val raw = fetchHttps("https://api.voidly.ai/v1/vpn/availability")
+        val ids = availability(raw, System.currentTimeMillis()).ids
+        val rows = app.repository.dao.observe().first()
+        val known = currentRegions(rows, LocalDate.now(ZoneOffset.UTC))
+        var choose = rows.none { it.id == app.settings.value.selected }
+        fetchBatch(ids, known, { stopBatch }, { batch.value = it }) { id ->
+            val row = VoidlyIssuer.issue(app.repository, id)
+            if (choose) {
+                app.change { it.copy(selected = row.id) }
+                choose = false
+            }
+            row.regionId()
+        }
+        0
+    } finally {
+        if (batch.value?.running == true) batch.value = null
+    }
+}
+
+@Composable
+fun DownloadAll(activity: MainActivity, enabled: Boolean) {
+    val ops = activity.ops
+    val current by ops.batch.collectAsStateWithLifecycle()
+    val active = current?.running == true
+    if (!active) {
+        Button({ ops.downloadAll(activity.app) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text(tr(R.string.batch_action))
+        }
+    }
+    current?.let { progress ->
+        if (active && progress.total > 0) {
+            LinearProgressIndicator(progress = { progress.done.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth())
+        }
+        Hint(tr(R.string.batch_summary, progress.done, progress.total, progress.added, progress.skipped))
+        progress.message?.let { Hint(tr(it)) }
+        TextButton(onClick = { if (active) ops.stopBatch = true else ops.batch.value = null }) {
+            Text(tr(if (active) R.string.cancel else R.string.ok))
+        }
+    }
+}

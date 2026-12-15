@@ -119,7 +119,7 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
         Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
                 when (page) {
-                    Page.Home -> Home(selected, status, !working || status.busy,
+                    Page.Home -> Home(activity, selected, status, !working || status.busy,
                         { if (selected == null && !status.busy) page = if (rows.isEmpty()) Page.Add else Page.Servers
                             else activity.toggle() },
                         { page = if (rows.isEmpty()) Page.Add else Page.Servers })
@@ -158,7 +158,7 @@ fun latency(row: Server): String = when {
 }
 
 @Composable
-private fun Home(row: Server?, state: Status, enabled: Boolean, toggle: () -> Unit, choose: () -> Unit) {
+private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: Boolean, toggle: () -> Unit, choose: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -175,9 +175,9 @@ private fun Home(row: Server?, state: Status, enabled: Boolean, toggle: () -> Un
         Surface(onClick = choose, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
             Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(row?.label ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(row?.let { location(it) } ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleMedium)
-                    if (row != null) Hint(if (row.awg) "AmneziaWG" else "WireGuard")
+                    if (row != null) Hint(row.label)
                 }
                 if (row != null) {
                     Column(horizontalAlignment = Alignment.End) {
@@ -187,6 +187,7 @@ private fun Home(row: Server?, state: Status, enabled: Boolean, toggle: () -> Un
                 } else Icon(Icons.Default.Add, null)
             }
         }
+        DownloadAll(activity, enabled && !state.busy)
         Panel {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 val counters = state.counters

@@ -13,6 +13,19 @@ import org.robolectric.annotation.Config
 class ScreenTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    @Test fun directDownloadAboutAndOfflineLookup() {
+        ui.onNodeWithText("Get all Voidly profiles").assertExists()
+        ui.onNodeWithText("Settings").performClick()
+        ui.onNodeWithText("About").performScrollTo().assertIsDisplayed()
+        val context = ui.activity
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        ui.onNodeWithText("Version $version").performScrollTo().assertIsDisplayed()
+        check(Countries.lookup(context, "1.0.0.1", "VPN") == "AU")
+        check(Countries.lookup(context, "2001:200::1", "VPN") == "JP")
+        check(Countries.lookup(context, "192.168.1.1", "VPN") == null)
+        check(Countries.lookup(context, "node.example.de", "VPN") == "DE")
+    }
+
     @Test fun dashboardAndRouting() {
         ui.onNodeWithText("Disconnected").assertExists()
         ui.onNodeWithText("Settings").performClick()

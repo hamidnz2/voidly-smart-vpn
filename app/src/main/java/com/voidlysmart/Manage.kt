@@ -40,14 +40,20 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     val shown = if (favorites) rows.filter { it.favorite } else rows
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Button(onClick = add, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            DownloadAll(activity, enabled)
+            OutlinedButton(onClick = add, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, null)
                 Text(tr(R.string.add))
             }
             if (!enabled && !working) Hint(tr(R.string.switch_note))
             if (rows.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { ops.run { repo.measure(); R.string.measured } },
+                    OutlinedButton(onClick = {
+                        ops.run {
+                            repo.measure { row, ip -> Countries.rememberAddress(app, row, ip) }
+                            R.string.measured
+                        }
+                    },
                         enabled = enabled, modifier = Modifier.weight(1f)) { Text(tr(R.string.measure)) }
                     if (rows.any { it.source != null }) OutlinedButton(
                         onClick = { ops.run { if (repo.refreshAll()) R.string.refreshed else R.string.stale } },
@@ -81,7 +87,8 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         Session.clearFailure()
                         home()
                     }.padding(vertical = 12.dp)) {
-                        Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                        Text(location(row), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                        Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         Hint((if (row.awg) "AmneziaWG" else "WireGuard") + " · " + latency(row))
                     }
                     if (chosen) Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
@@ -132,8 +139,8 @@ fun Imports(activity: MainActivity, enabled: Boolean) {
         Panel {
             Text(tr(R.string.voidly), style = MaterialTheme.typography.titleMedium)
             Hint(tr(R.string.voidly_note))
-            Button(activity::generator) { Text(tr(R.string.voidly)) }
-            TextButton({ activity.ops.regions() }, enabled = enabled) { Text(tr(R.string.check_regions)) }
+            Button({ activity.ops.regions() }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.check_regions)) }
+            TextButton(activity::generator) { Text(tr(R.string.voidly)) }
             observation?.let { result ->
                 Hint(tr(R.string.regions))
                 if (result.cities.isEmpty()) Text(tr(R.string.none))
@@ -155,7 +162,7 @@ fun Imports(activity: MainActivity, enabled: Boolean) {
                                 }
                             }
                         }
-                    }, enabled = enabled && id.isNotEmpty()) { Text(tr(R.string.issue_region, city)) }
+                    }, enabled = enabled && id.isNotEmpty()) { Text(tr(R.string.issue_region, flag(places[id]?.first) + " " + city)) }
                 }
             }
         }
@@ -232,6 +239,13 @@ fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
             OutlinedButton({ app.change { it.copy(dns = dns.trim()) } }, enabled = valid && s.dns != dns) {
                 Text(tr(R.string.save))
             }
+        }
+        Panel {
+            Text(tr(R.string.about), style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.app_name))
+            val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() }
+            Hint(tr(R.string.version_label, version))
+            Hint(tr(R.string.place_note))
         }
         Panel {
             Option(R.string.auto, R.string.auto_note, s.reconnect) { v -> app.change { it.copy(reconnect = v) } }
