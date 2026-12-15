@@ -145,4 +145,13 @@
     <string name="qr_error">Cannot create QR. Try sharing a .conf file.</string>
     <string name="renew_auto">Auto-renew Voidly</string>
     <string name="renew_note">Check every 4 hours with network access, starting 24 hours before expiry. If renewal fails, keep the old profile. The new key applies on the next connection.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking GitHub…</string>
+    <string name="update_latest">You have the latest version.</string>
+    <string name="update_get">Download %1$s · %2$d MB</string>
+    <string name="update_install">Install verified update</string>
+    <string name="update_access">Allow installation from this app in Android settings, then tap Install again.</string>
+    <string name="update_error">Could not check or verify the update. Check your connection and retry.</string>
+    <string name="update_note">Installing interrupts an active VPN. Your profiles and settings stay on this device.</string>
+    <string name="update_download">Downloading and verifying…</string>
 </resources>

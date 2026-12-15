@@ -6,22 +6,26 @@ An independent Android client by **hamidnz2** for WireGuard and AmneziaWG. Manag
 
 ## Choose an installer
 
-[**Universal APK for Android 7.0 and newer**](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-universal-android7plus.apk) is the safest choice if you are unsure about your CPU. Install just one file. ARMv7 and ARMv8 refer to CPU architectures. Android 7 and 8 refer to the operating system.
+[**Universal APK for Android 7.0 and newer**](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-universal-android7plus.apk) is the safest choice if you are unsure about your CPU. Install just one file. ARMv7 and ARMv8 refer to CPU architectures. Android 7 and 8 refer to the operating system.
 
-| APK for v0.6.1 | Android | Intended use |
+| APK for v0.6.3 | Android | Intended use |
 |---|---|---|
-| [universal-android7plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-universal-android7plus.apk) | 7.0+ | All four supported ABIs |
-| [universal-android8plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-universal-android8plus.apk) | 8.0+ | All four ABIs with minimum API 26 |
-| [arm64-v8a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-arm64-v8a.apk) | 7.0+ | 64-bit ARM, including Samsung Galaxy A55 |
-| [armeabi-v7a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-armeabi-v7a.apk) | 7.0+ | 32-bit ARM |
-| [x86_64](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-x86_64.apk) | 7.0+ | 64-bit Intel devices and emulators |
-| [x86](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/Voidly-Smart-VPN-v0.6.1-x86.apk) | 7.0+ | 32-bit Intel devices and emulators |
+| [universal-android7plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-universal-android7plus.apk) | 7.0+ | All four supported ABIs |
+| [universal-android8plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-universal-android8plus.apk) | 8.0+ | All four ABIs with minimum API 26 |
+| [arm64-v8a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-arm64-v8a.apk) | 7.0+ | 64-bit ARM, including Samsung Galaxy A55 |
+| [armeabi-v7a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-armeabi-v7a.apk) | 7.0+ | 32-bit ARM |
+| [x86_64](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-x86_64.apk) | 7.0+ | 64-bit Intel devices and emulators |
+| [x86](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-x86.apk) | 7.0+ | 32-bit Intel devices and emulators |
 
-All packages have the same application ID, release certificate and features. Minimum SDK indicates install eligibility. Hardware, OS and network behavior still need testing on each device. Use `adb shell getprop ro.product.cpu.abilist` to check supported ABIs. Compare your download against [SHA256SUMS.txt](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.1/SHA256SUMS.txt) with `sha256sum` or PowerShell `Get-FileHash`.
+All packages have the same application ID, release certificate and features. Minimum SDK indicates install eligibility. Hardware, OS and network behavior still need testing on each device. Use `adb shell getprop ro.product.cpu.abilist` to check supported ABIs. Compare your download against [SHA256SUMS.txt](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/SHA256SUMS.txt) with `sha256sum` or PowerShell `Get-FileHash`.
 
 **Release certificate SHA-256** `3324cd4ad7550aa3e4c3e7dbdf0c59a1f03d11064cb8ceca46fcbfc13d2230bf`
 
 **Migrating from debug builds** Android rejects an in-place update signed by a different key. Export each required profile as an encrypted `.vsmart` file and save your subscription sources separately before uninstalling any debug build. Uninstalling deletes local data. Backups exclude settings and feed URLs. Keep the existing installation until you have a recoverable backup.
+
+## In-app updates
+
+Open **Settings → About → Check for updates**. Checking contacts the public GitHub Releases API only when requested. A newer stable version offers the first matching CPU build or the Android 7+ universal APK. Tap Download to fetch it. The app checks the GitHub SHA-256 digest, application ID, Android compatibility, version code and pinned signing certificate before handing the file to the Android installer. On Android 8+, allow installation from Voidly Smart if prompted and tap Install again. Installing interrupts the VPN. Reconnect afterwards. If GitHub is unreachable, use a working connection or the direct downloads above.
 
 ## First connection
 
@@ -57,6 +61,8 @@ Android Keystore protects AES-GCM keys for profiles and subscription URLs. Room 
 **توسعه‌دهنده — hamidnz2** · [دانلود آخرین نسخه](https://github.com/hamidnz2/voidly-smart-vpn/releases/latest)
 
 اگر معماری گوشی را نمی‌دانید، فایل **universal-android7plus** را بگیرید. برای گوشی‌های ۶۴ بیتی ARM مانند A55، فایل **arm64-v8a** کوچک‌تر است. برای گوشی‌های ۳۲ بیتی ARM فایل **armeabi-v7a** مناسب است. عدد ۷ یا ۸ در نام معماری با نسخهٔ اندروید فرق دارد.
+
+برای بررسی نسخهٔ جدید به «تنظیمات ← دربارهٔ برنامه ← بررسی به‌روزرسانی» بروید. در صورت نیاز اجازهٔ نصب را در اندروید بدهید و دوباره روی نصب بزنید. پس از نصب VPN را دوباره وصل کنید.
 
 **قبل از مهاجرت از Debug** از هر کانفیگ مورد نیاز خروجی رمزگذاری‌شده بگیرید و نشانی اشتراک‌ها را جداگانه نگه دارید. امضای انتشار با نسخهٔ آزمایشی فرق دارد. حذف برنامه داده‌های آن را پاک می‌کند.
 

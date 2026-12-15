@@ -362,6 +362,7 @@ fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
             Text(tr(R.string.app_name))
             val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() }
             Hint(tr(R.string.version_label, version))
+            UpdateButton(app, version)
             Hint(tr(R.string.place_note))
         }
         Panel {

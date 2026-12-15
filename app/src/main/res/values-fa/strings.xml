@@ -145,4 +145,13 @@
     <string name="qr_error">ساخت QR ممکن نشد. از اشتراک‌گذاری فایل ‎.conf‎ استفاده کنید.</string>
     <string name="renew_auto">تمدید خودکار Voidly</string>
     <string name="renew_note">هر ۴ ساعت با دسترسی به شبکه، تمدید از ۲۴ ساعت مانده به انقضا را بررسی می‌کند. در صورت خطا کانفیگ قبلی حفظ می‌شود. کلید تازه در اتصال بعدی استفاده می‌شود.</string>
+    <string name="update_check">بررسی به‌روزرسانی</string>
+    <string name="update_checking">در حال بررسی GitHub…</string>
+    <string name="update_latest">نسخهٔ شما به‌روز است.</string>
+    <string name="update_get">دانلود %1$s · %2$d مگابایت</string>
+    <string name="update_install">نصب به‌روزرسانی تأییدشده</string>
+    <string name="update_access">در تنظیمات اندروید اجازهٔ نصب از این برنامه را بدهید، سپس دوباره نصب را بزنید.</string>
+    <string name="update_error">بررسی یا تأیید به‌روزرسانی ممکن نشد. اتصال را بررسی و دوباره تلاش کنید.</string>
+    <string name="update_note">نصب برنامه اتصال فعال VPN را قطع می‌کند. کانفیگ‌ها و تنظیمات شما حفظ می‌شوند.</string>
+    <string name="update_download">در حال دانلود و بررسی امضا…</string>
 </resources>
