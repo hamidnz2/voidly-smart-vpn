@@ -143,4 +143,6 @@
     <string name="show_qr">نمایش کد QR</string>
     <string name="warn_qr">کد QR شامل کلید خصوصی است. فقط به فرد مورد اعتماد نشان دهید.</string>
     <string name="qr_error">ساخت QR ممکن نشد. از اشتراک‌گذاری فایل ‎.conf‎ استفاده کنید.</string>
+    <string name="renew_auto">تمدید خودکار Voidly</string>
+    <string name="renew_note">هر ۴ ساعت با دسترسی به شبکه، تمدید از ۲۴ ساعت مانده به انقضا را بررسی می‌کند. در صورت خطا کانفیگ قبلی حفظ می‌شود. کلید تازه در اتصال بعدی استفاده می‌شود.</string>
 </resources>

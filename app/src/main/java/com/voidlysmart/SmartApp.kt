@@ -10,9 +10,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
-class SmartApp : Application() {
+class SmartApp : Application(), Configuration.Provider {
+    override val workManagerConfiguration: Configuration by lazy { Configuration.Builder().build() }
+
     val repository by lazy {
-        Repository(Room.databaseBuilder(this, AppDb::class.java, "smart.db").build())
+        Repository(Room.databaseBuilder(this, AppDb::class.java, "smart.db")
+            .addMigrations(MIGRATE_VOIDLY).build(), selected = { settings.value.selected })
     }
     private val prefs by lazy { getSharedPreferences("routing", MODE_PRIVATE) }
     private val preferences by lazy {
@@ -27,6 +30,7 @@ class SmartApp : Application() {
             reconnect = prefs.getBoolean("reconnect", true),
             failover = prefs.getBoolean("failover", false),
             refresh = prefs.getBoolean("refresh", false),
+            renew = prefs.getBoolean("renew", true),
             theme = Theme.entries.firstOrNull { it.name == prefs.getString("theme", "") } ?: Theme.System,
             language = prefs.getString("language", "").orEmpty(),
             selected = prefs.getString("selected", "").orEmpty()
@@ -41,10 +45,11 @@ class SmartApp : Application() {
         prefs.edit().putString("mode", s.mode.name).putStringSet("packages", s.apps)
             .putString("dns", s.dns).putBoolean("ipv6", s.ipv6).putBoolean("awg", s.awg).putString("engine", s.engine.name)
             .putBoolean("reconnect", s.reconnect).putBoolean("failover", s.failover)
-            .putBoolean("refresh", s.refresh).putString("theme", s.theme.name)
+            .putBoolean("refresh", s.refresh).putBoolean("renew", s.renew).putString("theme", s.theme.name)
             .putString("language", s.language).putString("selected", s.selected).apply()
         preferences.value = s
         if (old.refresh != s.refresh) schedule(s.refresh)
+        if (old.renew != s.renew) scheduleRenewal(s.renew)
     }
 
     private fun schedule(enabled: Boolean) {

@@ -21,6 +21,7 @@ data class Settings(
     val reconnect: Boolean = true,
     val failover: Boolean = false,
     val refresh: Boolean = false,
+    val renew: Boolean = true,
     val theme: Theme = Theme.System,
     val language: String = "",
     val selected: String = "",

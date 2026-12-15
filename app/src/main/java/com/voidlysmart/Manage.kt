@@ -367,6 +367,7 @@ fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
         Panel {
             Option(R.string.auto, R.string.auto_note, s.reconnect) { v -> app.change { it.copy(reconnect = v) } }
             Option(R.string.failover, R.string.failover_note, s.failover) { v -> app.change { it.copy(failover = v) } }
+            Option(R.string.renew_auto, R.string.renew_note, s.renew) { v -> app.change { it.copy(renew = v) } }
             Option(R.string.refresh_auto, R.string.refresh_note, s.refresh) { v -> app.change { it.copy(refresh = v) } }
         }
     }

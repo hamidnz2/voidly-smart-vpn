@@ -26,9 +26,13 @@ All packages have the same application ID, release certificate and features. Min
 ## First connection
 
 1. Open **Servers → Add servers**. Import a file, paste a profile, scan a QR code, choose a QR image or enter an HTTPS subscription. A GitHub file link is converted to the raw URL. Only use sources you trust. A provider can retain the private keys it distributes.
-2. Alternatively tap **Get all Voidly profiles**. The client generates each key pair locally and sends the public key, region and setup preferences to the [Voidly web generator](https://voidly.ai/vpn). Requests run sequentially with a six-second pause. The client skips recognized unexpired profiles, preserves completed imports on cancellation and stops on authentication or rate limits. The website integration can change. Run the action again to replace expired credentials. Scheduled renewal of Voidly sessions is unavailable.
+2. Alternatively tap **Get all Voidly profiles**. The client generates each key pair locally and sends the public key, region and setup preferences to the [Voidly web generator](https://voidly.ai/vpn). Requests run sequentially with a six-second pause. The client skips recognized unexpired profiles, preserves completed imports on cancellation and stops on authentication or rate limits. The website integration can change. Starting in 0.6.2, **Settings → Auto-renew Voidly** is enabled by default. WorkManager checks about every four hours when connected, starting renewal 24 hours before expiry. Android can delay jobs. The active tunnel uses the new key on its next connection.
 3. Pick a server and tap the power button. Accept the Android VPN prompt. Green means a fresh peer handshake. Confirm actual internet access separately. Rates and totals come from the tunnel counters.
 4. **Auto** matches the profile. **WireGuard** disables AWG. **AmneziaWG** can try a standard peer with client-side compatibility settings. Custom padding and headers require a matching server. See [AmneziaWG documentation](https://docs.amnezia.org/documentation/amnezia-wg/). The app cannot change server settings.
+
+### Renewal and upgrades
+
+Version 0.6.2 records the exact expiry and region returned by the service. When upgrading, previous generated labels matching a known region and UTC date are treated as managed profiles. The legacy date is interpreted as midnight UTC. New manual imports and feeds are excluded. A valid same-region replacement with a later expiration keeps the saved selection and favorites. Legacy duplicate entries with the same peer key are merged on successful renewal. Failed requests, malformed responses and conflicting regions leave the old credentials in place.
 
 ## Servers and routing
 
@@ -59,6 +63,8 @@ Android Keystore protects AES-GCM keys for profiles and subscription URLs. Room 
 ۱. از «سرورها ← افزودن سرور» فایل، اشتراک HTTPS، کلیپ‌بورد یا QR را وارد کنید. برای دریافت گروهی از دکمهٔ «دریافت همهٔ کانفیگ‌های Voidly» استفاده کنید. محدودیت سرویس ممکن است دریافت را متوقف کند.
 
 ۲. سرور را انتخاب کنید و مجوز VPN اندروید را بدهید. رنگ سبز یعنی تبادل اولیه با همتا تأیید شده است. در صورت مشکل، وضعیت DNS، مسیر برنامه‌ها و صفحهٔ رویدادها را بررسی کنید.
+
+از نسخهٔ ۰٫۶٫۲، «تمدید خودکار Voidly» در تنظیمات به‌صورت پیش‌فرض روشن است. برنامه با دسترسی به شبکه تقریباً هر چهار ساعت بررسی می‌کند و از ۲۴ ساعت مانده به انقضا، کانفیگ تازه را جایگزین می‌کند. در صورت خطا اطلاعات قبلی حفظ می‌شود. کلید تازه در اتصال بعدی به کار می‌رود. اندروید ممکن است اجرای کار پس‌زمینه را عقب بیندازد.
 
 ۳. برای قطع اضطراری، در تنظیمات VPN اندروید «VPN همیشه روشن» و «مسدود کردن اتصال‌ها بدون VPN» را فعال کنید. در این حالت ممکن است اینترنت برنامه‌های خارج از تونل قطع شود.
 

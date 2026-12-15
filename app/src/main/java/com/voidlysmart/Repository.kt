@@ -14,7 +14,9 @@ class Repository(
     private val db: AppDb,
     private val fetch: (String) -> String = ::fetchHttps,
     private val seal: (String, String) -> ByteArray = Vault::seal,
-    private val open: (String, ByteArray) -> String = Vault::open
+    private val open: (String, ByteArray) -> String = Vault::open,
+    private val selected: () -> String = { "" },
+    private val generate: suspend (String) -> IssuedProfile = { VoidlyIssuer.generate(it) }
 ) {
     val dao = db.dao()
     private val lock = Mutex()
@@ -34,6 +36,47 @@ class Repository(
         }
         dao.save(rows)
         rows
+    }
+
+    private val issuance = Mutex()
+
+    // Serialize the entire request, but hold the database transaction only for
+    // the final compare-and-replace. A user deletion wins over an in-flight job.
+    suspend fun issueVoidly(region: String): Server = requireNotNull(replaceRegion(region, null))
+
+    suspend fun renewVoidly(expected: Server): Server? =
+        replaceRegion(requireNotNull(expected.voidlyRegion), expected)
+
+    private suspend fun replaceRegion(region: String, expected: Server?): Server? = issuance.withLock {
+        val before = dao.managed(region)
+        if (expected != null && before.none { it.id == expected.id && it.secret.contentEquals(expected.secret) })
+            return@withLock null
+        val issued = generate(region)
+        currentCoroutineContext().ensureActive()
+        require(!issued.profile.awg && issued.expiry > System.currentTimeMillis())
+        if (before.isNotEmpty() || expected != null) require(issued.region == region)
+        val actual = issued.region
+        val date = java.time.Instant.ofEpochMilli(issued.expiry).toString().take(10)
+        val label = "Voidly $actual $date"
+        db.withTransaction {
+            val existing = dao.managed(actual)
+            if (actual == region && before.isNotEmpty() && existing.none { r ->
+                    before.any { it.id == r.id && it.secret.contentEquals(r.secret) }
+                }) return@withTransaction null
+            if (expected != null && existing.none { it.id == expected.id && it.secret.contentEquals(expected.secret) })
+                return@withTransaction null
+            val old = existing.firstOrNull { it.id == selected() } ?: existing.firstOrNull()
+            if (old != null) {
+                require(issued.expiry > (existing.maxOfOrNull { it.expiresAt ?: 0L } ?: 0L))
+                // A legacy collision with unrelated credentials must be reviewed manually.
+                if (existing.size > 1) require(existing.map { read(it).identity }.distinct().size == 1)
+            }
+            val row = record(issued.profile, label, null, old).copy(label = label, voidlyRegion = actual,
+                expiresAt = issued.expiry, favorite = existing.any { it.favorite })
+            dao.save(listOf(row))
+            existing.filter { it.id != row.id }.forEach { dao.delete(it.id) }
+            row
+        }
     }
 
     suspend fun subscribe(input: String): List<Server> = lock.withLock {

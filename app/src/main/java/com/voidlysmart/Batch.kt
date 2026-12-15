@@ -8,17 +8,14 @@ import androidx.compose.ui.res.stringResource as tr
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.Instant
 
 data class BatchState(val done: Int, val total: Int, val added: Int, val skipped: Int,
                       val running: Boolean, val message: Int? = null)
 
-internal fun currentRegions(rows: List<Server>, today: LocalDate): Set<String> =
-    rows.filter { !it.failed && it.source == null }.mapNotNull { row ->
-        val expiry = runCatching { LocalDate.parse(row.label.substringAfterLast(' ')) }.getOrNull()
-        if (expiry != null && expiry > today) row.regionId() else null
-    }.toSet()
+internal fun currentRegions(rows: List<Server>, now: Instant): Set<String> =
+    rows.filter { !it.failed && it.source == null && (it.expiresAt ?: 0L) > now.toEpochMilli() }
+        .mapNotNull { it.voidlyRegion }.toSet()
 
 internal suspend fun fetchBatch(ids: List<String>, existing: Set<String>,
     stop: () -> Boolean, emit: (BatchState) -> Unit, pause: suspend () -> Unit = { delay(6000) },
@@ -66,7 +63,7 @@ internal fun Operations.downloadAll(app: SmartApp) = run(R.string.issue_failed) 
         val raw = fetchHttps("https://api.voidly.ai/v1/vpn/availability")
         val ids = availability(raw, System.currentTimeMillis()).ids
         val rows = app.repository.dao.observe().first()
-        val known = currentRegions(rows, LocalDate.now(ZoneOffset.UTC))
+        val known = currentRegions(rows, Instant.now())
         var choose = rows.none { it.id == app.settings.value.selected }
         fetchBatch(ids, known, { stopBatch }, { batch.value = it }) { id ->
             val row = VoidlyIssuer.issue(app.repository, id)

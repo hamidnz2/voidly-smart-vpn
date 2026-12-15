@@ -70,7 +70,7 @@ internal object Countries {
     }
 }
 
-internal fun Server.regionId() = label.takeIf { it.startsWith("Voidly ") }?.split(' ')?.getOrNull(1)
+internal fun Server.regionId() = voidlyRegion
 
 @Composable
 internal fun location(row: Server): String {

@@ -13,7 +13,9 @@ data class Server(
     val favorite: Boolean = false,
     val latency: Long? = null,
     val failed: Boolean = false,
-    val measured: Boolean = false
+    val measured: Boolean = false,
+    val voidlyRegion: String? = null,
+    val expiresAt: Long? = null
 )
 
 @Entity(tableName = "feeds")
@@ -25,6 +27,8 @@ interface ServerDao {
     fun observe(): Flow<List<Server>>
     @Query("SELECT * FROM servers WHERE id = :id") suspend fun get(id: String): Server?
     @Query("SELECT * FROM servers WHERE source = :source") suspend fun bySource(source: String): List<Server>
+    @Query("SELECT * FROM servers WHERE voidlyRegion = :region AND source IS NULL AND awg = 0 ORDER BY expiresAt DESC, id")
+    suspend fun managed(region: String): List<Server>
     @Query("SELECT * FROM feeds") suspend fun feeds(): List<Feed>
     @Query("SELECT * FROM feeds WHERE id = :id") suspend fun feed(id: String): Feed?
     @Query("SELECT id FROM feeds WHERE error = 1") fun stale(): Flow<List<String>>
@@ -39,5 +43,28 @@ interface ServerDao {
     suspend fun health(id: String, failed: Boolean, secret: ByteArray)
 }
 
-@Database(entities = [Server::class, Feed::class], version = 1)
+// Version 1 saved only a UTC date in the generated label. Use its earliest
+// possible expiry. Never infer ownership from a filename on new imports.
+internal fun legacyExpiry(label: String): Pair<String, Long>? {
+    val fields = label.split(' ')
+    if (fields.size != 3 || fields[0] != "Voidly" || fields[1] !in places || fields[2].length != 10) return null
+    val day = runCatching { java.time.LocalDate.parse(fields[2]) }.getOrNull() ?: return null
+    return fields[1] to day.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+}
+
+val MIGRATE_VOIDLY = object : androidx.room.migration.Migration(1, 2) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE servers ADD COLUMN voidlyRegion TEXT")
+        db.execSQL("ALTER TABLE servers ADD COLUMN expiresAt INTEGER")
+        db.query("SELECT id,label FROM servers WHERE source IS NULL AND awg=0 AND label LIKE 'Voidly %'").use { c ->
+            while (c.moveToNext()) {
+                val (region, expires) = legacyExpiry(c.getString(1)) ?: continue
+                db.execSQL("UPDATE servers SET voidlyRegion=?, expiresAt=? WHERE id=?",
+                    arrayOf(region, expires, c.getString(0)))
+            }
+        }
+    }
+}
+
+@Database(entities = [Server::class, Feed::class], version = 2)
 abstract class AppDb : RoomDatabase() { abstract fun dao(): ServerDao }

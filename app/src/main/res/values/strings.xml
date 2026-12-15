@@ -143,4 +143,6 @@
     <string name="show_qr">Show QR code</string>
     <string name="warn_qr">This QR code includes your private key. Only show it to a trusted person.</string>
     <string name="qr_error">Cannot create QR. Try sharing a .conf file.</string>
+    <string name="renew_auto">Auto-renew Voidly</string>
+    <string name="renew_note">Check every 4 hours with network access, starting 24 hours before expiry. If renewal fails, keep the old profile. The new key applies on the next connection.</string>
 </resources>

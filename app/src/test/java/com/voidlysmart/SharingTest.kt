@@ -52,7 +52,7 @@ class SharingTest {
         assertNull(ConfGrant.find(uri, 120100))
         ConfGrant.create(row, 200, 512)
         assertNull(ConfGrant.find(uri, 201))
-        val groups = serverGroups(listOf(row, row.copy(label = "Voidly de"), row.copy(source = "a"),
+        val groups = serverGroups(listOf(row, row.copy(label = "Voidly de", voidlyRegion = "de"), row.copy(source = "a"),
             row.copy(source = "b"), row.copy(source = "a")))
         assertEquals(setOf("manual", "voidly", "a", "b"), groups.keys)
         assertEquals(2, groups["a"]?.size)
