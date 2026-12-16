@@ -151,11 +151,17 @@ fun Hint(text: String) {
 }
 
 @Composable
-fun latency(row: Server): String = when {
+fun latency(row: Server, state: Status = Session.current.collectAsStateWithLifecycle().value): String {
+    if (state.phase == Phase.Connected && state.id == row.id) {
+        val result = state.probe ?: return tr(R.string.probing)
+        return result.displayMs?.let { tr(result.label, it) } ?: tr(R.string.probe_silent)
+    }
+    return when {
     row.failed -> tr(R.string.unavailable)
     row.latency != null -> tr(R.string.ms, row.latency)
     row.measured -> tr(R.string.silent)
     else -> tr(R.string.unknown)
+    }
 }
 
 @Composable
@@ -196,8 +202,8 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
                     }
                     if (row != null) {
                         Column(horizontalAlignment = Alignment.End) {
-                            Hint(tr(R.string.latency))
-                            Text(latency(row))
+                            Hint(tr(if (state.phase == Phase.Connected) R.string.tunnel_latency else R.string.latency))
+                            Text(latency(row, state))
                         }
                     } else Icon(Icons.Default.Add, null)
                 }

@@ -311,12 +311,43 @@ fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Panel {
-            Text(tr(R.string.appearance), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Theme.entries.forEach { option ->
-                    val label = listOf(R.string.system, R.string.light, R.string.dark)[option.ordinal]
-                    FilterChip(s.theme == option, { app.change { it.copy(theme = option) } }, { Text(tr(label)) })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(R.string.appearance), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                val (symbol, label) = when (s.theme) {
+                    Theme.System -> "◐" to R.string.system
+                    Theme.Light -> "☀" to R.string.light
+                    Theme.Dark -> "☾" to R.string.dark
                 }
+                OutlinedButton({
+                    app.change { it.copy(theme = Theme.entries[(it.theme.ordinal + 1) % Theme.entries.size]) }
+                }, Modifier.testTag("cycleTheme")) {
+                    Text(symbol, fontSize = 21.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(tr(label))
+                }
+            }
+            var askedHere by rememberSaveable { mutableStateOf(false) }
+            val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+            ) { granted -> app.change { it.copy(showStatus = granted) } }
+            val manager = app.getSystemService(android.app.NotificationManager::class.java)
+            var allowed by remember { mutableStateOf(manager.areNotificationsEnabled()) }
+            androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+                allowed = manager.areNotificationsEnabled() && (android.os.Build.VERSION.SDK_INT < 26 ||
+                    manager.getNotificationChannel("tunnel")?.importance != android.app.NotificationManager.IMPORTANCE_NONE)
+                onPauseOrDispose { }
+            }
+            Option(R.string.show_status, R.string.status_note, s.showStatus && allowed) { enabled ->
+                if (enabled && !askedHere && android.os.Build.VERSION.SDK_INT >= 33 &&
+                    app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    askedHere = true
+                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                } else if (enabled && !allowed) {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + app.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (intent.resolveActivity(app.packageManager) != null) app.startActivity(intent)
+                    app.change { it.copy(showStatus = true) }
+                } else app.change { it.copy(showStatus = enabled) }
             }
             Text(tr(R.string.language), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -328,11 +359,25 @@ fun Preferences(app: SmartApp, s: Settings, apps: () -> Unit) {
         Panel {
             Button(apps, Modifier.fillMaxWidth()) { Text(tr(R.string.apps)) }
             Hint(tr(R.string.next))
-            Text(tr(R.string.engine))
-            EngineMode.entries.forEach { mode ->
-                val label = if (mode == EngineMode.Auto) tr(R.string.engine_auto) else mode.name
-                FilterChip(s.engine == mode, { app.change { it.copy(engine = mode, awg = mode != EngineMode.WireGuard) } },
-                    { Text(label) })
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(R.string.engine), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box {
+                    var expanded by remember { mutableStateOf(false) }
+                    OutlinedButton({ expanded = true }) {
+                        Text(if (s.engine == EngineMode.Auto) tr(R.string.engine_auto) else s.engine.name, maxLines = 1)
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        EngineMode.entries.forEach { mode ->
+                            DropdownMenuItem(text = {
+                                Text(if (mode == EngineMode.Auto) tr(R.string.engine_auto) else mode.name)
+                            }, onClick = {
+                                app.change { it.copy(engine = mode, awg = mode != EngineMode.WireGuard) }
+                                expanded = false
+                            })
+                        }
+                    }
+                }
             }
             Hint(tr(R.string.engine_note))
             Option(R.string.ipv6, R.string.ipv6_note, s.ipv6) { v -> app.change { it.copy(ipv6 = v) } }

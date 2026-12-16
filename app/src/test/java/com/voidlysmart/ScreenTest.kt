@@ -60,6 +60,32 @@ class ScreenTest {
         check(Countries.lookup(context, "node.example.de", "VPN") == "DE")
     }
 
+    @Test fun latencySurvivesNavigationAndMissedProbes() {
+        val dao = ui.activity.app.repository.dao
+        val row = Server("test", "Local", byteArrayOf(), false)
+        val connected = Status(Phase.Connected, row.id)
+        kotlinx.coroutines.runBlocking { dao.save(listOf(row)) }
+        try {
+            val first = connected.probe.recordProbe(112L)
+            ui.runOnIdle { Session.publish(connected.copy(probe = first)) }
+            ui.waitUntil(5000) { ui.onAllNodesWithText("112 ms").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText("Settings").performClick()
+            val missed = first.recordProbe(null).recordProbe(null)
+            check(missed.retryAfterMs == 10_000L)
+            ui.runOnIdle { Session.publish(connected.copy(probe = missed)) }
+            ui.onNodeWithText("Connection").performClick()
+            ui.onNodeWithText("Last 112 ms").assertIsDisplayed()
+            ui.onNodeWithText("No reply").assertDoesNotExist()
+            ui.runOnIdle { Session.publish(connected.copy(probe = missed.recordProbe(83L))) }
+            ui.onNodeWithText("83 ms").assertIsDisplayed()
+            ui.runOnIdle { Session.publish(connected.copy(probe = connected.probe.recordProbe(null))) }
+            ui.onNodeWithText("No reply").assertIsDisplayed()
+        } finally {
+            ui.runOnIdle { Session.publish(Status()) }
+            kotlinx.coroutines.runBlocking { dao.delete(row.id) }
+        }
+    }
+
     @Test fun dashboardAndRouting() {
         ui.onNodeWithText("Disconnected").assertExists()
         ui.onNodeWithText("Settings").performClick()
@@ -86,9 +112,18 @@ class ScreenTest {
         ui.runOnIdle { Session.clearHistory() }
     }
 
+    @Test fun chooseEngineFromOneRow() {
+        ui.onNodeWithText("Settings").performClick()
+        ui.onNodeWithText("Auto").performScrollTo().performClick()
+        ui.onNodeWithText("AmneziaWG").performClick()
+        ui.runOnIdle { check(ui.activity.app.settings.value.engine == EngineMode.AmneziaWG) }
+    }
+
     @Test fun changeLanguageAndTheme() {
         ui.onNodeWithText("Settings").performClick()
-        ui.onNodeWithText("Dark").performClick()
+        ui.onNodeWithTag("cycleTheme").performClick()
+        ui.onNodeWithText("Light").performClick()
+        ui.onNodeWithText("Dark").assertExists()
         ui.onNodeWithText("فارسی").performClick()
         ui.onNodeWithText("تفکیک برنامه‌ها").assertExists()
         ui.runOnIdle {

@@ -13,6 +13,7 @@ class TunnelService : VpnService() {
     private val repo get() = app.repository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var running: Job? = null
+    private var lastShow = true
     private var latestId = 0
     @Volatile private var stopping = false
     @Volatile private var stopFailed = false
@@ -76,7 +77,7 @@ class TunnelService : VpnService() {
         super.onDestroy()
     }
 
-    private fun notification(phase: Phase): Notification {
+    private fun notification(phase: Phase, status: Status? = null): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(NotificationChannel("tunnel", getString(R.string.app_name),
@@ -89,11 +90,23 @@ class TunnelService : VpnService() {
         @Suppress("DEPRECATION")
         val builder = if (android.os.Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "tunnel")
             else Notification.Builder(this)
+        val details = if (!app.settings.value.showStatus) resources.getString(R.string.service_active)
+        else buildString {
+            append(resources.getString(phase.title()))
+            status?.probe?.let { probe ->
+                probe.displayMs?.let { append(" · " + resources.getString(probe.label, it)) }
+            }
+            status?.speed?.let {
+                fun rate(bytes: Long) = resources.getString(R.string.per_second,
+                    android.text.format.Formatter.formatShortFileSize(resources, bytes))
+                append("  ↓ " + rate(it.down) + "  ↑ " + rate(it.up))
+            }
+        }
         return builder
             .setSmallIcon(R.drawable.ic_vpn).setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(resources.getString(phase.title()))
+            .setContentText(details)
             .setContentIntent(launch)
             .addAction(Notification.Action.Builder(null, resources.getString(R.string.disconnect), stop).build())
             .build()
@@ -103,7 +116,11 @@ class TunnelService : VpnService() {
         if (!stopping) {
             val changed = Session.current.value.phase != status.phase
             Session.publish(status)
-            if (changed) startForeground(17, notification(status.phase))
+            val show = app.settings.value.showStatus
+            if (changed || show != lastShow || (show && status.seconds % 5L == 0L)) {
+                lastShow = show
+                getSystemService(NotificationManager::class.java).notify(17, notification(status.phase, status))
+            }
         }
     }
 
@@ -168,6 +185,9 @@ class TunnelService : VpnService() {
             if (useAwg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
+        var pending: Deferred<Long?>? = null
+        var probe: TunnelProbe? = null
+        var nextProbe = 0L
         try {
             if (!useAwg) applicationContext.prepareEngineService(false)
             currentCoroutineContext().ensureActive()
@@ -195,8 +215,18 @@ class TunnelService : VpnService() {
                             app.change { it.copy(selected = row.id) }
                             verified = true
                         }
+                        if (pending?.isCompleted == true) {
+                            probe = probe.recordProbe(pending.await())
+                            pending = null
+                            nextProbe = elapsed + probe.retryAfterMs
+                        }
+                        if (pending == null && elapsed >= nextProbe) {
+                            pending = CoroutineScope(currentCoroutineContext()).async {
+                                getSystemService(android.net.ConnectivityManager::class.java).probeTunnel()
+                            }
+                        }
                         publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000,
-                            speed = meter.sample(stats, elapsed)))
+                            speed = meter.sample(stats, elapsed), probe = probe))
                         delay(1000)
                     }
                 }
@@ -204,6 +234,7 @@ class TunnelService : VpnService() {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
         finally {
+            pending?.cancel()
             try { engine.close() } catch (_: Exception) { stopFailed = true; return Problem.Stop }
         }
     }

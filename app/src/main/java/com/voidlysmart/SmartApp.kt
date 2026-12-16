@@ -31,6 +31,7 @@ class SmartApp : Application(), Configuration.Provider {
             failover = prefs.getBoolean("failover", false),
             refresh = prefs.getBoolean("refresh", false),
             renew = prefs.getBoolean("renew", true),
+            showStatus = prefs.getBoolean("showStatus", true),
             theme = Theme.entries.firstOrNull { it.name == prefs.getString("theme", "") } ?: Theme.System,
             language = prefs.getString("language", "").orEmpty(),
             selected = prefs.getString("selected", "").orEmpty()
@@ -42,7 +43,7 @@ class SmartApp : Application(), Configuration.Provider {
     @Synchronized fun change(transform: (Settings) -> Settings) {
         val old = settings.value
         val s = transform(old)
-        prefs.edit().putString("mode", s.mode.name).putStringSet("packages", s.apps)
+        prefs.edit().putBoolean("showStatus", s.showStatus).putString("mode", s.mode.name).putStringSet("packages", s.apps)
             .putString("dns", s.dns).putBoolean("ipv6", s.ipv6).putBoolean("awg", s.awg).putString("engine", s.engine.name)
             .putBoolean("reconnect", s.reconnect).putBoolean("failover", s.failover)
             .putBoolean("refresh", s.refresh).putBoolean("renew", s.renew).putString("theme", s.theme.name)

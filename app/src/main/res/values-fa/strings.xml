@@ -154,4 +154,14 @@
     <string name="update_error">بررسی یا تأیید به‌روزرسانی ممکن نشد. اتصال را بررسی و دوباره تلاش کنید.</string>
     <string name="update_note">نصب برنامه اتصال فعال VPN را قطع می‌کند. کانفیگ‌ها و تنظیمات شما حفظ می‌شوند.</string>
     <string name="update_download">در حال دانلود و بررسی امضا…</string>
+    <string name="show_status">وضعیت اتصال در اعلان‌ها</string>
+    <string name="status_note">وضعیت، تأخیر و سرعت را نشان می‌دهد. با خاموش کردن، اعلان پایهٔ سرویس اندروید باقی می‌ماند.</string>
+    <string name="service_active">سرویس VPN فعال است</string>
+    <string name="tunnel_latency">تأخیر DNS تونل</string>
+    <string name="probing">در حال سنجش…</string>
+    <string name="probe_silent">بدون پاسخ</string>
+    <string name="direct_note">ارتباط با GitHub از طریق VPN برقرار نشد. تلاش مستقیم، IP واقعی شما را فقط برای این بررسی و دانلود به GitHub نشان می‌دهد. مسیر سایر برنامه‌ها تغییر نمی‌کند.</string>
+    <string name="direct_retry">تلاش مجدد خارج از VPN</string>
+    <string name="direct_used">اتصال مستقیم برای این به‌روزرسانی انتخاب شده است</string>
+    <string name="last_probe">آخرین %1$d ms</string>
 </resources>

@@ -22,6 +22,7 @@ data class Settings(
     val failover: Boolean = false,
     val refresh: Boolean = false,
     val renew: Boolean = true,
+    val showStatus: Boolean = true,
     val theme: Theme = Theme.System,
     val language: String = "",
     val selected: String = "",

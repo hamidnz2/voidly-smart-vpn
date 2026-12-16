@@ -3,6 +3,10 @@ package com.voidlysmart
 import android.content.*
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.Network
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.io.IOException
 import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.layout.*
@@ -56,11 +60,11 @@ internal object Updates {
         error("Missing compatible APK")
     }
 
-    private fun open(url: URL): HttpsURLConnection {
+    private fun open(url: URL, network: Network?): HttpsURLConnection {
         require(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1,443))
         require(url.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"))
-        return (url.openConnection() as HttpsURLConnection).apply {
-            connectTimeout = 15000
+        return ((network?.openConnection(url) ?: url.openConnection()) as HttpsURLConnection).apply {
+            connectTimeout = 9000
             readTimeout = 30000
             instanceFollowRedirects = false
             useCaches = false
@@ -69,12 +73,72 @@ internal object Updates {
         }
     }
 
-    fun check(version: String): ReleaseAsset? {
-        val c = open(URL("https://api.github.com/repos/$repo/releases/latest"))
-        return try {
-            require(c.responseCode == 200)
-            select(c.inputStream.bounded().decodeToString(),version,Build.SUPPORTED_ABIS.toList())
+    internal fun releaseTag(location: String): String {
+        val prefix = "https://github.com/$repo/releases/tag/v"
+        require(location.startsWith(prefix))
+        return location.removePrefix(prefix).also { parts(it) }
+    }
+
+    private fun fetch(url: URL, network: Network?, headersOnly: Boolean = false): Pair<Long, String> {
+        var next = url
+        repeat(5) {
+            val c = open(next, network)
+            try {
+                if (headersOnly) c.requestMethod = "HEAD"
+                when (c.responseCode) {
+                    301, 302, 303, 307, 308 -> next = URL(next, requireNotNull(c.getHeaderField("Location")))
+                    200 -> return c.contentLengthLong to if (headersOnly) "" else c.inputStream.bounded().decodeToString()
+                    else -> throw IOException()
+                }
+            } finally { c.disconnect() }
+        }
+        throw IOException()
+    }
+
+    // Public releases also work when the API quota is exhausted on a shared VPN exit.
+    private fun viaReleasePage(version: String, network: Network?): ReleaseAsset? {
+        val base = "https://github.com/$repo/releases"
+        val c = open(URL("$base/latest"), network)
+        val next = try {
+            if (c.responseCode !in listOf(301,302,303,307,308)) throw IOException()
+            releaseTag(URL(c.url, requireNotNull(c.getHeaderField("Location"))).toString())
         } finally { c.disconnect() }
+        val diff = parts(next).zip(parts(version)).firstOrNull { it.first != it.second } ?: return null
+        if (diff.first < diff.second) return null
+        val root = "$base/download/v$next"
+        val sums = fetch(URL("$root/SHA256SUMS.txt"), network).second.lines()
+        for (abi in Build.SUPPORTED_ABIS.filter { it in setOf("arm64-v8a","armeabi-v7a","x86","x86_64") } + "universal-android7plus") {
+            val name = "Voidly-Smart-VPN-v$next-$abi.apk"
+            val line = sums.singleOrNull { it.endsWith("  $name") } ?: continue
+            val hash = line.removeSuffix("  $name")
+            require(hash.matches(Regex("[0-9a-f]{64}")))
+            val size = fetch(URL("$root/$name"), network, true).first
+            require(size in 1..134217728L)
+            return ReleaseAsset(next, name, size, hash)
+        }
+        error("Missing compatible APK")
+    }
+
+    fun check(version: String, network: Network?): ReleaseAsset? {
+        return try {
+            val raw = fetch(URL("https://api.github.com/repos/$repo/releases/latest"), network).second
+            select(raw, version, Build.SUPPORTED_ABIS.toList())
+        } catch (_: IOException) {
+            viaReleasePage(version, network)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun directNetwork(context: Context): Network {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        return manager.allNetworks.filter { n ->
+            val caps = manager.getNetworkCapabilities(n) ?: return@filter false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.maxByOrNull {
+            if (manager.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true) 1 else 0
+        } ?: throw IOException()
     }
 
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
@@ -106,7 +170,7 @@ internal object Updates {
         }
     }
 
-    suspend fun download(context: Context, asset: ReleaseAsset, progress: (Float) -> Unit): File = lock.withLock {
+    suspend fun download(context: Context, asset: ReleaseAsset, network: Network?, progress: (Float) -> Unit): File = lock.withLock {
         val dir = File(context.cacheDir,"updates").apply { mkdirs() }
         val file = File(dir,asset.name)
         if (file.exists() && runCatching { verify(context,file,asset) }.isSuccess) return@withLock file
@@ -114,7 +178,7 @@ internal object Updates {
         try {
             var url = URL("https://github.com/$repo/releases/download/v${asset.version}/${asset.name}")
             repeat(4) {
-                val c = open(url)
+                val c = open(url, network)
                 try {
                     if (c.responseCode in listOf(301,302,303,307,308)) {
                         url = URL(url,requireNotNull(c.getHeaderField("Location")))
@@ -153,20 +217,26 @@ internal fun UpdateButton(app: SmartApp, version: String) {
     var progress by remember { mutableFloatStateOf(0f) }
     var message by remember { mutableIntStateOf(0) }
     var ready by remember { mutableStateOf(false) }
+    var direct by remember { mutableStateOf(false) }
+    var retry by remember { mutableStateOf(false) }
     val item = asset
     if (item != null) Hint(tr(R.string.update_note))
     if (message != 0) Hint(tr(message))
     if (busy && item != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+    if (direct) Hint(tr(R.string.direct_used))
+    fun runUpdate(outside: Boolean) {
+        direct = outside
+        retry = false
         busy = true
         message = 0
         scope.launch {
             try {
+                val network = if (outside) Updates.directNetwork(app) else null
                 if (item == null) {
-                    asset = withContext(Dispatchers.IO) { Updates.check(version) }
+                    asset = withContext(Dispatchers.IO) { Updates.check(version, network) }
                     if (asset == null) message = R.string.update_latest
                 } else {
-                    val file = withContext(Dispatchers.IO) { Updates.download(app,item) { progress = it } }
+                    val file = withContext(Dispatchers.IO) { Updates.download(app,item,network) { progress = it } }
                     ready = true
                     if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
                         message = R.string.update_access
@@ -179,10 +249,25 @@ internal fun UpdateButton(app: SmartApp, version: String) {
                     }
                 }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { message = R.string.update_error; asset = null; ready = false; progress = 0f }
+            catch (e: Exception) {
+                val manager = app.getSystemService(ConnectivityManager::class.java)
+                retry = !outside && e is IOException && Session.current.value.phase == Phase.Connected &&
+                    manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                message = R.string.update_error
+                direct = false
+                asset = null
+                ready = false
+                progress = 0f
+            }
             finally { busy = false }
         }
-    }) {
+    }
+    if (retry) {
+        Hint(tr(R.string.direct_note))
+        TextButton(onClick = { runUpdate(true) }) { Text(tr(R.string.direct_retry)) }
+    }
+    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(),
+        onClick = { runUpdate(item != null && direct) }) {
         Text(when {
             busy && item == null -> tr(R.string.update_checking)
             busy -> tr(R.string.update_download)

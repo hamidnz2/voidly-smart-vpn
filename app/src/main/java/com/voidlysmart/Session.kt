@@ -29,7 +29,8 @@ data class Status(
     val problem: Problem? = null,
     val counters: Counters? = null,
     val seconds: Long = 0,
-    val speed: Speed? = null
+    val speed: Speed? = null,
+    val probe: TunnelProbe? = null
 ) {
     val busy get() = phase != Phase.Failed && phase != Phase.Disconnected
 }

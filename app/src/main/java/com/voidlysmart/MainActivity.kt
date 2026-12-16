@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (app.settings.value.selected.isBlank()) return Session.fail(Problem.NoServer)
-        if (Build.VERSION.SDK_INT >= 33 && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
+        if (app.settings.value.showStatus && Build.VERSION.SDK_INT >= 33 && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply()
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else prepareVpn()

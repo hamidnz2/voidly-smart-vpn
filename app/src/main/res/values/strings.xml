@@ -154,4 +154,14 @@
     <string name="update_error">Could not check or verify the update. Check your connection and retry.</string>
     <string name="update_note">Installing interrupts an active VPN. Your profiles and settings stay on this device.</string>
     <string name="update_download">Downloading and verifying…</string>
+    <string name="show_status">Connection in notifications</string>
+    <string name="status_note">Show status, latency and speed. Android keeps a basic service notice when off.</string>
+    <string name="service_active">VPN service running</string>
+    <string name="tunnel_latency">VPN · DNS RTT</string>
+    <string name="probing">Measuring…</string>
+    <string name="probe_silent">No reply</string>
+    <string name="direct_note">GitHub did not respond over VPN. A direct retry uses your real IP for this check and download. Other app traffic is unchanged.</string>
+    <string name="direct_retry">Retry outside VPN</string>
+    <string name="direct_used">Direct connection selected for this update</string>
+    <string name="last_probe">Last %1$d ms</string>
 </resources>

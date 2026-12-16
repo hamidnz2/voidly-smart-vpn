@@ -4,20 +4,26 @@
 
 An independent Android client by **hamidnz2** for WireGuard and AmneziaWG. Manage subscriptions, view server countries offline, choose which apps use the VPN and inspect handshake events in English or Persian. This project has no official affiliation with Voidly or Amnezia.
 
+## [Version 0.6.5](https://github.com/hamidnz2/voidly-smart-vpn/releases/tag/v0.6.5)
+
+- Returning from Settings keeps the last successful tunnel latency visible. **Last** identifies an older reading after a timeout. **No reply** means no probe has succeeded on this connection.
+- Use the engine dropdown, tap the appearance button to cycle themes, or turn off connection details in notifications. Android retains its basic VPN service notice.
+- If an update check fails over VPN, you can retry directly. This shares your network IP with GitHub for that check and download.
+
 ## Choose an installer
 
-[**Universal APK for Android 7.0 and newer**](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-universal-android7plus.apk) is the safest choice if you are unsure about your CPU. Install just one file. ARMv7 and ARMv8 refer to CPU architectures. Android 7 and 8 refer to the operating system.
+[**Universal APK for Android 7.0 and newer**](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-universal-android7plus.apk) is the safest choice if you are unsure about your CPU. Install just one file. ARMv7 and ARMv8 refer to CPU architectures. Android 7 and 8 refer to the operating system.
 
-| APK for v0.6.3 | Android | Intended use |
+| APK for v0.6.5 | Android | Intended use |
 |---|---|---|
-| [universal-android7plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-universal-android7plus.apk) | 7.0+ | All four supported ABIs |
-| [universal-android8plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-universal-android8plus.apk) | 8.0+ | All four ABIs with minimum API 26 |
-| [arm64-v8a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-arm64-v8a.apk) | 7.0+ | 64-bit ARM, including Samsung Galaxy A55 |
-| [armeabi-v7a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-armeabi-v7a.apk) | 7.0+ | 32-bit ARM |
-| [x86_64](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-x86_64.apk) | 7.0+ | 64-bit Intel devices and emulators |
-| [x86](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/Voidly-Smart-VPN-v0.6.3-x86.apk) | 7.0+ | 32-bit Intel devices and emulators |
+| [universal-android7plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-universal-android7plus.apk) | 7.0+ | All four supported ABIs |
+| [universal-android8plus](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-universal-android8plus.apk) | 8.0+ | All four ABIs with minimum API 26 |
+| [arm64-v8a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-arm64-v8a.apk) | 7.0+ | 64-bit ARM, including Samsung Galaxy A55 |
+| [armeabi-v7a](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-armeabi-v7a.apk) | 7.0+ | 32-bit ARM |
+| [x86_64](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-x86_64.apk) | 7.0+ | 64-bit Intel devices and emulators |
+| [x86](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-x86.apk) | 7.0+ | 32-bit Intel devices and emulators |
 
-All packages have the same application ID, release certificate and features. Minimum SDK indicates install eligibility. Hardware, OS and network behavior still need testing on each device. Use `adb shell getprop ro.product.cpu.abilist` to check supported ABIs. Compare your download against [SHA256SUMS.txt](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.3/SHA256SUMS.txt) with `sha256sum` or PowerShell `Get-FileHash`.
+All packages have the same application ID, release certificate and features. Minimum SDK indicates install eligibility. Hardware, OS and network behavior still need testing on each device. Use `adb shell getprop ro.product.cpu.abilist` to check supported ABIs. Compare your download against [SHA256SUMS.txt](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/SHA256SUMS.txt) with `sha256sum` or PowerShell `Get-FileHash`.
 
 **Release certificate SHA-256** `3324cd4ad7550aa3e4c3e7dbdf0c59a1f03d11064cb8ceca46fcbfc13d2230bf`
 
@@ -25,7 +31,7 @@ All packages have the same application ID, release certificate and features. Min
 
 ## In-app updates
 
-Open **Settings → About → Check for updates**. Checking contacts the public GitHub Releases API only when requested. A newer stable version offers the first matching CPU build or the Android 7+ universal APK. Tap Download to fetch it. The app checks the GitHub SHA-256 digest, application ID, Android compatibility, version code and pinned signing certificate before handing the file to the Android installer. On Android 8+, allow installation from Voidly Smart if prompted and tap Install again. Installing interrupts the VPN. Reconnect afterwards. If GitHub is unreachable, use a working connection or the direct downloads above.
+Open **Settings → About → Check for updates**. Checking contacts GitHub only when requested. If the Releases API is unreachable or rate limited, the checker tries the public release page over the same route. After a VPN network error you can explicitly retry this check and download outside the tunnel. This exposes your network IP to GitHub. Android lockdown may block that retry. A newer stable version offers the first matching CPU build or the Android 7+ universal APK. Tap Download to fetch it. The app checks the GitHub SHA-256 digest, application ID, Android compatibility, version code and pinned signing certificate before handing the file to the Android installer. On Android 8+, allow installation from Voidly Smart if prompted and tap Install again. Installing interrupts the VPN. Reconnect afterwards. If GitHub is unreachable, use a working connection or the direct downloads above.
 
 ## First connection
 
@@ -42,7 +48,9 @@ Version 0.6.2 records the exact expiry and region returned by the service. When 
 
 - Use one interface and one peer per profile with an IPv4 address, endpoint, full IPv4 route and usable DNS. Multiple profiles may be concatenated or separated with `---`. Feeds may be Base64 encoded. Limits are 1 MiB and 64 profiles per feed. Redirects, scripts, proxy sections and partial IPv4 routes are rejected.
 - Server groups follow subscription IDs. Use the pencil to name a group. Multi-select removes marked profiles and deletes a feed when its last entry is removed. Refresh can restore removed entries from an existing feed. Single removal of a subscribed server removes the entire subscription after confirmation.
-- Measure latency while disconnected. A missing probe response is inconclusive. The fastest choice uses available measurements. Failover can switch providers. Recovery attempts are bounded. Auto-refresh schedules subscriptions every six hours through WorkManager.
+- After the handshake, the connected profile shows TCP connection time to a VPN DNS resolver on port 53. It refreshes every 30 seconds and retries after 10 seconds on failure. If a later probe times out, the last successful reading is marked “Last” until another reply arrives. Reconnecting clears the reading. Some resolvers block these probes. If split routing excludes this app, the probe does not use the physical network.
+- Settings lets you cycle system, light and dark appearance, choose the engine from a dropdown and toggle live connection details in the Android foreground notification.
+- Measure host latency while disconnected. A missing probe response is inconclusive. The fastest choice uses available measurements. Failover can switch providers. Recovery attempts are bounded. Auto-refresh schedules subscriptions every six hours through WorkManager.
 - **Separate apps** supports Disabled (all apps), Include (only selected apps) and Exclude (all except selected apps). Changes apply on reconnect. An empty Include selection is rejected. Imported application lists are stripped. Configure DNS with comma-separated IP addresses. IPv6 requires compatible addresses and routes.
 - **Kill Switch** opens Android VPN settings. After connecting once, select the gear next to Voidly Smart and enable both Always-on VPN and Block connections without VPN. Excluded apps may lose internet access. Check behavior after reboot, network changes and tunnel failure before depending on it. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn)
 
@@ -58,7 +66,13 @@ Android Keystore protects AES-GCM keys for profiles and subscription URLs. Room 
 
 ## فارسی
 
-**توسعه‌دهنده — hamidnz2** · [دانلود آخرین نسخه](https://github.com/hamidnz2/voidly-smart-vpn/releases/latest)
+**توسعه‌دهنده — hamidnz2** · [انتشار ۰٫۶٫۵](https://github.com/hamidnz2/voidly-smart-vpn/releases/tag/v0.6.5) · [دانلود عمومی اندروید ۷ به بالا](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-universal-android7plus.apk) · [دانلود ARM64](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-arm64-v8a.apk)
+
+در نسخهٔ ۰٫۶٫۵، پس از بازگشت از تنظیمات، آخرین تأخیر موفق همان اتصال حفظ می‌شود. عدد کنار «آخرین» مربوط به سنجش قبلی است. برنامه هر ۳۰ ثانیه زمان اتصال TCP به DNS تونل را می‌سنجد و در صورت خطا پس از ۱۰ ثانیه دوباره تلاش می‌کند. «بدون پاسخ» یعنی از شروع این اتصال هنوز سنجش موفقی ثبت نشده است.
+
+در تنظیمات، موتور اتصال را از منوی یک‌ردیفی انتخاب کنید. با زدن دکمهٔ نمای برنامه بین حالت سیستم، روشن و تاریک جابه‌جا شوید. با خاموش کردن نمایش وضعیت، اعلان پایهٔ سرویس اندروید باقی می‌ماند.
+
+اگر بررسی نسخه از داخل تونل ناموفق بود، گزینهٔ «تلاش مجدد خارج از VPN» را می‌توانید انتخاب کنید. در این صورت GitHub برای همین بررسی و دانلود، IP واقعی شبکهٔ شما را می‌بیند.
 
 اگر معماری گوشی را نمی‌دانید، فایل **universal-android7plus** را بگیرید. برای گوشی‌های ۶۴ بیتی ARM مانند A55، فایل **arm64-v8a** کوچک‌تر است. برای گوشی‌های ۳۲ بیتی ARM فایل **armeabi-v7a** مناسب است. عدد ۷ یا ۸ در نام معماری با نسخهٔ اندروید فرق دارد.
 

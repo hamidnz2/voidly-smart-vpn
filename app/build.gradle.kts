@@ -11,8 +11,8 @@ android {
         applicationId = "com.voidlysmart"
         minSdk = if (providers.gradleProperty("android8").isPresent) 26 else 24
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.6.3"
+        versionCode = 15
+        versionName = "0.6.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     splits {
