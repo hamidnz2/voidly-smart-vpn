@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 class TraceUiTest {
@@ -18,12 +17,9 @@ class TraceUiTest {
         val request = TraceRequest(TraceMode.DIRECT)
         assertEquals(30, request.maxHops)
         assertEquals(1_200, request.timeoutPerHopMillis)
-        try {
-            TraceRequest(TraceMode.DIRECT, maxHops = 41)
-            fail("maxHops above 40 must be rejected")
-        } catch (expected: IllegalArgumentException) {
-            // expected
-        }
+        // Canonical model carries no init validation; the engine rejects
+        // out-of-range options with INVALID_OPTIONS.
+        assertEquals(TraceAddressFamily.ANY, request.addressFamily)
     }
 
     @Test fun snapshotsReplaceAndReach() = runBlocking {

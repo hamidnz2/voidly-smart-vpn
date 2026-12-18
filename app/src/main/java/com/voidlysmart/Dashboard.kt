@@ -48,7 +48,8 @@ private val Day = lightColorScheme(
     surfaceVariant = Color(0xFFE5EEF4), onSurfaceVariant = Color(0xFF526479)
 )
 enum class Page(val title: Int) {
-    Home(R.string.home), Servers(R.string.servers), Log(R.string.log), Settings(R.string.settings),
+    Home(R.string.home), Servers(R.string.servers), Trace(R.string.trace_title),
+    Log(R.string.log), Settings(R.string.settings),
     Apps(R.string.apps), Add(R.string.add)
 }
 
@@ -81,8 +82,8 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
     val context = LocalContext.current
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     val selected = rows.find { it.id == (status.id ?: prefs.selected) }
-    val pages = listOf(Page.Home, Page.Servers, Page.Log, Page.Settings)
-    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Info, Icons.Default.Settings)
+    val pages = listOf(Page.Home, Page.Servers, Page.Trace, Page.Log, Page.Settings)
+    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Place, Icons.Default.Info, Icons.Default.Settings)
     LaunchedEffect(ops, prefs.language) {
         for (msg in ops.notices) {
             if (msg == R.string.imported || msg == R.string.partial) page = Page.Servers
@@ -126,6 +127,11 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
                         { page = if (rows.isEmpty()) Page.Add else Page.Servers })
                     Page.Servers -> Servers(activity, rows, selected?.id, !status.busy && !working,
                         { page = Page.Add }, { page = Page.Home })
+                    Page.Trace -> TraceScreen(
+                        engine = remember(activity) {
+                            LocalTracerouteEngine(activity.applicationContext)::trace
+                        }
+                    )
                     Page.Log -> Events()
                     Page.Settings -> Preferences(app, prefs) { page = Page.Apps }
                     Page.Apps -> Apps(app, prefs)
