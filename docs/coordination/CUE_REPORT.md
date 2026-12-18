@@ -76,6 +76,11 @@ Commit نهایی پیاده‌سازی موتور: `223d2ad894f1143e5f2f651d95b
 این نتیجه وضعیت زمان head `f462a9f` را توصیف می‌کند؛ وضعیت head بعدی در بخش زیر آمده است.
 
 
-## وضعیت نهایی head فعلی `554a2395ccce1f4ad547cb06f196f2f069d2b323`
+## نتیجهٔ CI برای commit گزارش‌ها `554a2395ccce1f4ad547cb06f196f2f069d2b323`
 
-run push `50353752731` و run PR `50353760152` برای این commit هرکدام هر سه job را پاس کردند؛ head فعلی PR اکنون 6/6 check سبز دارد. DeviceTest crash گزارش‌محور قبلی در اجرای بعدی تکرار نشد؛ علت آن crash قبلی از شواهد فعلی مشخص نشده است. این commit فقط گزارش‌ها را تغییر داده و هیچ تغییر کدی پس از commit موتور `e739a3d` ندارد. PR #2 همچنان OPEN و Draft است.
+run push `50353752731` و run PR `50353760152` برای این commit هرکدام هر سه job را پاس کردند؛ همان head شش check سبز از شش داشت. DeviceTest crash گزارش‌محور قبلی در اجرای بعدی تکرار نشد؛ علت آن crash قبلی از شواهد فعلی مشخص نشده است. این commit فقط گزارش‌ها را تغییر داده و هیچ تغییر کدی پس از commit موتور `e739a3d` ندارد.
+
+
+## CI result for report-only head `7aae2349e9f7b05ea5c7082ecaac60efd5753f1c`
+
+Push run `50354964151` passed `verify` and `release-build` but its Android `DeviceTest` failed with process crash, signal 11 in `libam-go.so`. PR run `50354970884` passed all three jobs, so the PR workflow itself is 6/6 green. The discrepancy between push and PR emulator runs is unresolved; the native crash has appeared in some CI runs but not others. This head changes only the two reports; engine code is unchanged from `e739a3d`, which passed both full CI workflows. PR #2 remains OPEN and Draft.

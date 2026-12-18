@@ -107,6 +107,11 @@ SHA-256 فایل دانلودشده با `SHA256SUMS.txt` همان artifact تط
 این نتیجه وضعیت زمان head `f462a9f` را توصیف می‌کند؛ وضعیت head بعدی در بخش زیر آمده است.
 
 
-## وضعیت نهایی CI برای head فعلی `554a2395ccce1f4ad547cb06f196f2f069d2b323`
+## نتیجهٔ CI برای commit گزارش‌ها `554a2395ccce1f4ad547cb06f196f2f069d2b323`
 
-run push `50353752731` و run PR `50353760152` هر دو verify، release-build و Android device integration را پاس کردند؛ در مجموع head فعلی PR شش check سبز از شش دارد. شکست DeviceTest در head گزارش‌محور پیشین `f462a9f` در این اجراهای بعدی تکرار نشد و علت آن شکست قبلی قطعی نشده است. این commit فقط گزارش‌ها را تغییر داده؛ نتیجهٔ 6/6 تست standalone decoder/diagnostics و محدودیت اجرای محلی Gradle به‌علت نبود Android SDK تغییری نکرده است. تست واقعی روی گوشی و تعیین دقیق APK نصب‌شده هنوز به hash/build ref نیاز دارد.
+run push `50353752731` و run PR `50353760152` هر دو verify، release-build و Android device integration را پاس کردند؛ همان head شش check سبز از شش داشت. شکست DeviceTest در head گزارش‌محور پیشین `f462a9f` در این اجراهای بعدی تکرار نشد و علت آن شکست قبلی قطعی نشده است. این commit فقط گزارش‌ها را تغییر داده؛ نتیجهٔ 6/6 تست standalone decoder/diagnostics و محدودیت اجرای محلی Gradle به‌علت نبود Android SDK تغییری نکرده است. تست واقعی روی گوشی و تعیین دقیق APK نصب‌شده هنوز به hash/build ref نیاز دارد.
+
+
+## CI result for report-only head `7aae2349e9f7b05ea5c7082ecaac60efd5753f1c`
+
+Push run `50354964151`: `verify` and `release-build` passed; Android device integration failed when `DeviceTest` crashed (signal 11, `libam-go.so`). PR run `50354970884` passed `verify`, `release-build`, and device integration (3/3 jobs, 6/6 PR checks). The failure did not occur in the simultaneous PR run, so the push/PR emulator discrepancy remains unexplained; no source code changed after the fully green engine commit `e739a3d`. Focused standalone regression tests remain 6/6; full local Gradle execution is blocked before compilation by the unavailable Android SDK. The installed APK/build cannot be identified without its hash or build reference.
