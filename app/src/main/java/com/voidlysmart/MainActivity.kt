@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TraceDebugLog.init(applicationContext)
         app.scheduleRenewal(app.settings.value.renew)
         enableEdgeToEdge()
         setContent {

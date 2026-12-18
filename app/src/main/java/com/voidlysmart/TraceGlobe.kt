@@ -101,13 +101,20 @@ fun TraceGlobe(
     var zoom by remember { mutableStateOf(1f) }
     var userMoved by remember { mutableStateOf(false) }
     // Projected marker centres from the last draw, for tap selection.
-    var markerPoints by remember {
-        mutableStateOf<List<Pair<Int, Offset>>>(emptyList())
-    }
+    // Plain holder, not snapshot state: writing state during Canvas draw
+    // can loop recomposition and crash after Trace (owner report).
+    val markerPoints = remember { mutableListOf<Pair<Int, Offset>>() }
     val firstLocation = located.firstOrNull()?.location
+    // New run (empty RUNNING snapshot): reset camera so a previous route's
+    // zoom/polar centre never leaks into a 0-mapped run (owner VPN test).
+    LaunchedEffect(status, hops.isEmpty()) {
+        if (status == TraceStatus.RUNNING && hops.isEmpty()) {
+            centerLat = 20.0; centerLon = 0.0; zoom = 1f; userMoved = false
+        }
+    }
     LaunchedEffect(firstLocation) {
         if (!userMoved && firstLocation != null) {
-            centerLat = firstLocation.latitude
+            centerLat = firstLocation.latitude.coerceIn(-55.0, 55.0)
             centerLon = firstLocation.longitude
         }
     }
@@ -116,7 +123,7 @@ fun TraceGlobe(
     val routeFound = status == TraceStatus.REACHED || status == TraceStatus.UNCONFIRMED
     // Windows parity: remote refits as hops arrive; fit during the run too.
     LaunchedEffect(routeFound, located.size) {
-        if (userMoved || located.size < 2) return@LaunchedEffect
+        if (userMoved || located.isEmpty()) return@LaunchedEffect
         val fit = fitRouteCamera(
             located.mapNotNull { it.location?.let { loc -> loc.latitude to loc.longitude } }
         ) ?: return@LaunchedEffect
@@ -302,7 +309,7 @@ fun TraceGlobe(
             drawnPoints.add(cluster.hops.first().index to point)
             val fraction = (progress - cluster.firstOrder).coerceIn(0f, 1f)
             if (fraction <= 0f) return@forEachIndexed
-            val silent = cluster.hops.all { it.address == null && it.index > 0 }
+            val silent = cluster.hops.none { it.answered }
             // Windows parity: 14dp numbered primary circle.
             val markerRadius = (7 + min(cluster.hops.size - 1, 3)).dp.toPx()
             if (silent) {
@@ -314,7 +321,7 @@ fun TraceGlobe(
                 // Windows parity: origin violet, endpoint mint with ring,
                 // intermediate primary.
                 val isOrigin = cluster.hops.any { it.index == 0 }
-                val isEndpoint = ci == clusters.lastIndex && clusters.size > 1
+                val isEndpoint = ci == clusters.lastIndex
                 val fill = if (isOrigin) {
                     if (dark) Color(0xFF818CF8) else Color(0xFF6366F1)
                 } else {
@@ -340,12 +347,9 @@ fun TraceGlobe(
                     )
                 }
             }
-            if (markerPoints.size != drawnPoints.size ||
-                markerPoints.zip(drawnPoints).any { (a, b) ->
-                    a.first != b.first || (a.second - b.second).getDistance() > 1f
-                }
-            ) {
-                markerPoints = drawnPoints
+            if (markerPoints != drawnPoints) {
+                markerPoints.clear()
+                markerPoints.addAll(drawnPoints)
             }
             if (cluster.hops.size > 1) {
                 drawCircle(accent.copy(alpha = fraction * 0.7f), markerRadius + 8.dp.toPx(), point, style = Stroke(1.5.dp.toPx()))
@@ -369,7 +373,7 @@ fun TraceGlobe(
             // Windows parity: city label on first/last located hop.
             val isEdge = ci == 0 || ci == clusters.lastIndex
             val city = cluster.hops.first().location?.city
-            if (isEdge && city != null && clusters.size > 1) {
+            if (isEdge && city != null) {
                 val cityStyle = TextStyle(color = labelColor.copy(alpha = fraction), fontSize = 10.sp)
                 val cm = textMeasurer.measure(city, cityStyle)
                 val cx = (point.x - cm.size.width / 2f)

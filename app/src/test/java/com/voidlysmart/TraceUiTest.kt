@@ -113,13 +113,43 @@ class TraceUiTest {
     }
 
     @Test fun routeCameraFit() {
-        assertEquals(null, fitRouteCamera(listOf(35.0 to 51.0)))
+        assertEquals(null, fitRouteCamera(emptyList()))
+        // Single mapped point / same-centroid cluster: modest zoom, no polar.
+        val single = fitRouteCamera(listOf(51.16 to 10.45, 51.16 to 10.45))!!
+        assertTrue(single.third <= 1.6f)
+        val polar = fitRouteCamera(listOf(78.0 to 15.0))!!
+        assertTrue(polar.first <= 55.0)
         val fit = fitRouteCamera(listOf(35.0 to 51.0, 50.0 to 8.0))!!
         assertTrue(fit.first in 35.0..50.0)
         assertTrue(fit.second in 8.0..51.0)
         assertTrue(fit.third >= 1f)
         val close = fitRouteCamera(listOf(35.0 to 51.0, 36.0 to 52.0))!!
         assertTrue(close.third > fit.third)
+    }
+
+    @Test fun answeredPredicateIsAddressBased() {
+        // Stats, rail, rows and globe share this definition (owner test:
+        // rail green while rows said No reply).
+        assertTrue(TraceHop(2, "192.0.2.2", null).answered)
+        assertTrue(!TraceHop(3, null, 12.0).answered)
+        assertTrue(TraceHop(0, null, null).answered)
+    }
+
+    @Test fun debugLogRedactsCredentials() {
+        val out = TraceDebugLog.redact(
+            "token=abc123 password: hunter2 https://user:pass@example.com Bearer xyz hop 192.0.2.1"
+        )
+        assertTrue(!out.contains("abc123") && !out.contains("hunter2"))
+        assertTrue(!out.contains("user:pass") && !out.contains("xyz"))
+        assertTrue(out.contains("192.0.2.1"))
+    }
+
+    @Test fun debugLogRingBufferBounded() {
+        TraceDebugLog.clear()
+        repeat(TraceDebugLog.MAX_LINES + 50) { TraceDebugLog.log("line $it") }
+        assertTrue(TraceDebugLog.snapshot().lines().size <= TraceDebugLog.MAX_LINES)
+        TraceDebugLog.clear()
+        assertEquals("", TraceDebugLog.snapshot())
     }
 
     @Test fun centroidsParse() {

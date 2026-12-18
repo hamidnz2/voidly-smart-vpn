@@ -23,7 +23,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +44,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -69,6 +73,9 @@ import kotlinx.coroutines.launch
  * that have no location yet (for example from an offline GeoIP index); when
  * it returns null the hop simply has no known location and is not plotted.
  */
+/** Single answered/silent definition for stats, rail, rows and globe. */
+internal val TraceHop.answered: Boolean get() = index == 0 || address != null
+
 class TraceController(
     private val engine: TraceEngine?,
     private val remoteTrace: (city: String, target: String, consent: Boolean) ->
@@ -97,6 +104,7 @@ class TraceController(
         remoteConsent: Boolean = false
     ) {
         job?.cancel()
+        TraceDebugLog.log("trace start mode=${request.mode} target=$remoteTarget")
         _measurement.value = TraceMeasurement(request.mode, remoteTarget)
         _running.value = true
         job = scope.launch {
@@ -111,7 +119,7 @@ class TraceController(
                         remoteTrace(remoteCity, remoteTarget, remoteConsent)
                     }
                     flow.collect { snapshot ->
-                        _measurement.value = enrich(snapshot)
+                        _measurement.value = enrich(snapshot).also { logSnapshot(it) }
                     }
                 } else if (engine == null) {
                     _measurement.value = TraceMeasurement(
@@ -119,7 +127,7 @@ class TraceController(
                     )
                 } else {
                     engine(request).collect { snapshot ->
-                        _measurement.value = enrich(snapshot)
+                        _measurement.value = enrich(snapshot).also { logSnapshot(it) }
                     }
                 }
             } catch (e: CancellationException) {
@@ -139,10 +147,24 @@ class TraceController(
      * the engine must stop measuring on cancellation.
      */
     fun stop() {
+        TraceDebugLog.log("trace stop/cancel")
         _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
         _running.value = false
         job?.cancel()
         job = null
+    }
+
+    private var lastLoggedStatus: TraceStatus? = null
+    private fun logSnapshot(m: TraceMeasurement) {
+        if (m.status != lastLoggedStatus || m.status != TraceStatus.RUNNING) {
+            lastLoggedStatus = m.status
+            TraceDebugLog.log(
+                "trace ${m.mode} status=${m.status} hops=${m.hops.size} " +
+                    "answered=${m.hops.count { it.index > 0 && it.answered }} " +
+                    "mapped=${m.hops.count { it.location != null }} " +
+                    "error=${m.error} target=${m.target}"
+            )
+        }
     }
 
     private fun enrich(measurement: TraceMeasurement): TraceMeasurement {
@@ -191,6 +213,7 @@ fun TraceScreen(
     var live by remember { mutableStateOf(false) }
     var liveCountdown by remember { mutableStateOf(0) }
     var selectedHop by remember { mutableStateOf<Int?>(null) }
+    var showDebugLog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
     fun start() {
@@ -316,6 +339,9 @@ fun TraceScreen(
                     )
                 )
             }
+            OutlinedButton(onClick = { showDebugLog = true }) {
+                Text(stringResource(R.string.trace_debug_log))
+            }
             if (mode == TraceMode.VPN) {
                 OutlinedButton(
                     onClick = {
@@ -344,8 +370,57 @@ fun TraceScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        if (showDebugLog) {
+            val clipboard = LocalClipboardManager.current
+            var logText by remember { mutableStateOf(TraceDebugLog.snapshot()) }
+            AlertDialog(
+                onDismissRequest = { showDebugLog = false },
+                title = { Text(stringResource(R.string.trace_debug_log)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(R.string.trace_debug_log_note),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            logText.ifBlank { "—" },
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.heightIn(max = 360.dp)
+                                .verticalScroll(rememberScrollState())
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(logText))
+                    }) { Text(stringResource(R.string.trace_debug_copy)) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_SEND
+                            ).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, logText)
+                            }
+                            context.startActivity(
+                                android.content.Intent.createChooser(intent, null)
+                            )
+                        }) { Text(stringResource(R.string.trace_debug_share)) }
+                        TextButton(onClick = {
+                            TraceDebugLog.clear(); logText = ""
+                        }) { Text(stringResource(R.string.trace_debug_clear)) }
+                        TextButton(onClick = { showDebugLog = false }) {
+                            Text(stringResource(R.string.trace_debug_close))
+                        }
+                    }
+                }
+            )
+        }
         measurement?.let { current ->
-            val answered = current.hops.count { it.rttMillis != null }
+            val answered = current.hops.count { it.index > 0 && it.answered }
             val mapped = current.hops.count { it.location != null }
             Text(
                 text = when {
@@ -465,6 +540,13 @@ fun TraceScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (answered > mapped) {
+                Text(
+                    stringResource(R.string.trace_unmapped_note, answered - mapped),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 stringResource(R.string.trace_drag_hint),
                 style = MaterialTheme.typography.bodySmall,
@@ -479,7 +561,7 @@ fun TraceScreen(
 
 @Composable
 private fun TraceHopRow(hop: TraceHop) {
-    val silent = hop.address == null && hop.index > 0
+    val silent = !hop.answered
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -581,7 +663,7 @@ private fun TraceHopRail(hops: List<TraceHop>) {
                         Modifier.width(12.dp).height(2.dp).background(wire)
                     )
                 }
-                val silent = hop.rttMillis == null && hop.index > 0
+                val silent = !hop.answered
                 androidx.compose.foundation.layout.Box(
                     Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
                         .background(if (silent) Color.Transparent else primary)

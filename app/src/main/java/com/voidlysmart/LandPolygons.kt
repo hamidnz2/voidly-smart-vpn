@@ -83,7 +83,16 @@ internal fun clipToVisibleHemisphere(polygon: List<CameraPoint>): List<CameraPoi
 internal fun fitRouteCamera(
     locations: List<Pair<Double, Double>>
 ): Triple<Double, Double, Float>? {
-    if (locations.size < 2) return null
+    if (locations.isEmpty()) return null
+    val distinct = locations.distinctBy {
+        Math.round(it.first * 20) to Math.round(it.second * 20)
+    }
+    if (distinct.size == 1) {
+        // Single mapped point/cluster: centre it at a modest zoom instead
+        // of over-zooming a zero-length route (owner device test).
+        val (lat, lon) = distinct.single()
+        return Triple(lat.coerceIn(-55.0, 55.0), lon, 1.6f)
+    }
     var x = 0.0
     var y = 0.0
     var z = 0.0
@@ -107,7 +116,9 @@ internal fun fitRouteCamera(
             .coerceIn(-1.0, 1.0)
         maxAngle = maxOf(maxAngle, kotlin.math.acos(dot))
     }
-    val padded = maxAngle + Math.toRadians(4.0)
-    val zoom = (0.92 / sin(padded)).toFloat().coerceIn(0.7f, 6f)
-    return Triple(centerLat, centerLon, zoom)
+    val padded = maxAngle + Math.toRadians(8.0)
+    // Cap zoom: same-country centroid clusters must not fill the screen,
+    // and never frame a polar camera for a temperate route.
+    val zoom = (0.92 / sin(padded)).toFloat().coerceIn(0.9f, 3.2f)
+    return Triple(centerLat.coerceIn(-60.0, 60.0), centerLon, zoom)
 }

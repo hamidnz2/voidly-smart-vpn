@@ -200,6 +200,13 @@
     <string name="trace_stats">%1$d/%2$d answered · %3$d mapped</string>
     <string name="trace_target_line">Target: %1$s</string>
     <string name="trace_origin_hop">Probe origin</string>
+    <string name="trace_unmapped_note">%1$d answered hops have no known location (private or unknown GeoIP) and are not plotted; no origin or route segment is invented for them.</string>
+    <string name="trace_debug_log">Debug log</string>
+    <string name="trace_debug_log_note">Stored only on this device, never uploaded. May include hop IPs already shown in the app; credentials are redacted. Share only if you choose to.</string>
+    <string name="trace_debug_copy">Copy</string>
+    <string name="trace_debug_share">Share</string>
+    <string name="trace_debug_clear">Clear</string>
+    <string name="trace_debug_close">Close</string>
     <string name="trace_map_caption">Estimated · approximate country position</string>
     <string name="trace_error_no_network">No suitable physical network</string>
     <string name="trace_error_no_vpn">Connect the VPN first</string>

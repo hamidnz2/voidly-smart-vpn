@@ -200,6 +200,13 @@
     <string name="trace_stats">%1$d/%2$d پاسخ · %3$d روی نقشه</string>
     <string name="trace_target_line">مقصد: %1$s</string>
     <string name="trace_origin_hop">مبدأ پروب</string>
+    <string name="trace_unmapped_note">%1$d Hop پاسخ‌داده موقعیت مشخصی ندارند (GeoIP خصوصی یا نامشخص) و روی کره رسم نمی‌شوند؛ برای آن‌ها مبدأ یا مسیر ساختگی ساخته نمی‌شود.</string>
+    <string name="trace_debug_log">لاگ اشکال‌زدایی</string>
+    <string name="trace_debug_log_note">فقط روی همین دستگاه ذخیره می‌شود و هرگز خودکار ارسال نمی‌شود. ممکن است IPهای نمایش‌داده‌شده در برنامه را داشته باشد؛ اطلاعات محرمانه حذف شده‌اند. فقط با انتخاب خودتان به اشتراک بگذارید.</string>
+    <string name="trace_debug_copy">کپی</string>
+    <string name="trace_debug_share">اشتراک</string>
+    <string name="trace_debug_clear">پاک کردن</string>
+    <string name="trace_debug_close">بستن</string>
     <string name="trace_map_caption">تخمینی · موقعیت تقریبی کشور</string>
     <string name="trace_error_no_network">شبکه فیزیکی مناسب پیدا نشد</string>
     <string name="trace_error_no_vpn">ابتدا VPN را وصل کنید</string>
