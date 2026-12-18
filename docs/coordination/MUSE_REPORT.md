@@ -144,3 +144,10 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
   duplicate-model removal remain ChatGPT integration stage.
 - Local assembleDebug BUILD SUCCESSFUL (2m32s) after these changes;
   full tests/lint via GitHub Actions on push.
+- CI run 50337480806 on head 6514ddd: verify success (unit tests incl. new
+  land parse/clip tests, lint, debug + androidTest APKs).
+- Latest APK: Voidly-Smart-VPN-debug.apk, SHA-256
+  82b7439a4d01b117e7dc275d1ff6779ec87f35a3137c99508d1f8c95e3633dbf
+  (matches run SHA256SUMS.txt, recomputed after download).
+- Problems: none in code/CI this stage. Local unit-test executor resource
+  limit remains; CI is the full test path. PR #3 draft, no merge.
