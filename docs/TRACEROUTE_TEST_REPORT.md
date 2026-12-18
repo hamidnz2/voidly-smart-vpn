@@ -8,12 +8,12 @@
 | Release builds در همان run | موفق |
 | Emulator integration در همان run | ناموفق؛ `DeviceTest` در `libam-go.so` با signal 11 crash کرد |
 | CI push run `50339949247` | ناموفق؛ نصب NDK با `Archive is not a ZIP archive` متوقف شد |
-| Focused standalone suite | موفق؛ ۱۳ تست از ۱۳ تست |
-| Full Gradle run در Sandbox | پیش از compile متوقف شد؛ Android SDK / `ANDROID_HOME` / `sdk.dir` در دسترس نیست |
+| Focused standalone suite فعلی | موفق؛ ۲۴ از ۲۴، جدا از Gradle و بدون پوشش device |
+| Android Gradle فعلی | موفق؛ `:app:testDebugUnitTest` برابر ۸۶ از ۸۶، صفر failure/error/skip؛ `:app:assembleDebug` نیز موفق |
 | `TraceRoutePolicyTest` | ۴ تست موفق برای مسیر IPv4/IPv6 و Hop بی‌پاسخ |
 | کامپایل native | موفق برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` |
 
-Standalone suite با Kotlin 2.0.21، Android API 34 و coroutines 1.10.2 اجرا شد؛ برای وابستگی‌های اپ از stub استفاده کرد و `TunnelService.kt` را کامپایل نکرد. بنابراین این نتیجه build کامل سرویس Android محسوب نمی‌شود. CI verify و release روی commit بالا موفق بودند، اما emulator integration موفق نشد. اجرای جداگانهٔ push به‌علت خطای آرشیو NDK هم verify را کامل نکرد.
+ردیف‌های CI و artifact بالا مربوط به commit تاریخی `223d2ad...` هستند. در آن زمان standalone 13/13 با Kotlin 2.0.21، Android API 34 و coroutines 1.10.2 اجرا شد؛ برای وابستگی‌های اپ از stub استفاده کرد و `TunnelService.kt` را کامپایل نکرد، پس build کامل سرویس محسوب نمی‌شود. اجرای کامل Gradle فعلی و standalone 24/24 جداگانه در بخش مورخ زیر ثبت شده‌اند.
 
 ## محیط ساخت
 
@@ -115,3 +115,12 @@ run push `50353752731` و run PR `50353760152` هر دو verify، release-build 
 ## CI result for report-only head `7aae2349e9f7b05ea5c7082ecaac60efd5753f1c`
 
 Push run `50354964151`: `verify` and `release-build` passed; Android device integration failed when `DeviceTest` crashed (signal 11, `libam-go.so`). PR run `50354970884` passed `verify`, `release-build`, and device integration (3/3 jobs, 6/6 PR checks). The failure did not occur in the simultaneous PR run, so the push/PR emulator discrepancy remains unexplained; no source code changed after the fully green engine commit `e739a3d`. Focused standalone regression tests remain 6/6; full local Gradle execution is blocked before compilation by the unavailable Android SDK. The installed APK/build cannot be identified without its hash or build reference.
+
+## نتیجهٔ اجرای فعلی Cue و هماهنگی — 2026-12-19
+
+- **Engine/API commit:** `f714f8e0434041157931612c0f2a25f100e25444` روی `feature/cue-trace-engine`. تغییرهای engine/API/native/regression tests commit شده‌اند؛ گزارش‌ها در همین شاخه به‌روز می‌شوند. رابط، globe/map، main و شاخهٔ Muse تغییر نکرده‌اند.
+- **Android Gradle:** اجرا با `ANDROID_HOME=/workspace/.android-sdk ANDROID_SDK_ROOT=/workspace/.android-sdk ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain` موفق شد. XML خروجی: ۱۸ فایل، ۸۶ تست، صفر failure، صفر error و صفر skipped؛ `assembleDebug` موفق. APK دیباگ محلی ساخته شد، اما روی دستگاه نصب/آزمایش نشد.
+- **Standalone:** focused suite جداگانه ۲۴/۲۴ با Kotlin 2.0.21 و JUnit 4.13.2 پاس شد. این نتیجه مستقل از اجرای Gradle است و جایگزین تست واقعی گوشی نمی‌شود.
+- **CI روی PR #4 head `975bcec6c779dc01392df9de25a386babee732d1`:** PR run `50388864550`، verify/release-build/device هر سه موفق؛ push run `50388855900` در verify هنگام دریافت `junit:junit:4.13.2` از Maven Central با HTTP 429 متوقف شد، release-build موفق و device به‌علت verify skipped شد. در head قدیمی‌تر `26261ff`, run `50384698476` یک assertion نامرتبط profile-render در `CoreTest.kt:130` شکست داد و run هم‌SHA push `50384687878` موفق بود؛ علت اختلاف run از شواهد موجود معلوم نیست.
+- **Integration dependency:** PR #4 هنوز Remote را با `measure()` نهایی جمع می‌کند و target خالی را رد می‌کند؛ Cue API در `f714f8e` Flow تجمعی `trace()/replay()`، replay فقط GET، consent برای probe جدید، validation و timing پیش‌فرض هم‌راستا با Windows را فراهم می‌کند. Muse مسئول collect کردن Flow و UI است؛ blank target به exit IPv4 واقعی از session فعال VPN وابسته است.
+- **محدودیت و وضعیت GitHub:** تست end-to-end روی گوشی و hash/build APK نصب‌شده در دسترس نیست؛ رفتار runtime و علت دقیق screenshot با این نتایج اثبات نمی‌شود. PR #2 و #4 باید OPEN/Draft بمانند. Watcher جدید Cue test درخواست نکرده و watcher مربوط به `VOIDLY-ACK-02-MUSE` فقط برای Muse است؛ ACK تکراری ارسال نمی‌شود. هیچ merge، release، publish یا tag انجام نشده است.

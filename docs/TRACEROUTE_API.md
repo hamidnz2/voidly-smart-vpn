@@ -1,123 +1,61 @@
-# قرارداد API رهگیری مسیر محلی Voidly
+# قرارداد API رهگیری مسیر Voidly
 
-## رابط مصرف‌کننده
+## رابط محلی و مدل داده
 
-موتور محلی یک Flow سرد ارائه می‌کند؛ رهگیری فقط هنگام collect شروع می‌شود و هر collect اجرای مستقلی می‌سازد:
+موتور محلی یک Flow سرد ارائه می‌کند؛ هر collector اجرای مستقلی آغاز می‌کند:
 
 ```kotlin
 LocalTracerouteEngine(context).trace(request: TraceRequest): Flow<TraceMeasurement>
 ```
 
-Flow یک snapshot آغازین با `RUNNING` و فهرست خالی می‌فرستد، پس از هر hop یک snapshot تجمعی تازه از تمام hopهای دیده‌شده می‌دهد و در پایان یک snapshot نهایی با `REACHED`، `UNCONFIRMED` یا `FAILED` می‌فرستد. لیست هر snapshot کپی شده است و نباید برای تغییر موتور نگه داشته شود.
+ابتدا snapshot با `RUNNING` و فهرست خالی منتشر می‌شود؛ سپس بعد از هر probe یک snapshot تجمعی از hopهای مشاهده‌شده و در پایان نتیجهٔ terminal می‌آید. لیست هر snapshot مستقل است. مصرف‌کننده باید همهٔ emissionها را collect کند.
 
-## مدل‌های مشترک
+تعریف canonical مدل‌ها در `app/src/main/java/com/voidlysmart/TraceModels.kt` است. `TraceHop` علاوه بر index، آدرس پاسخ‌دهنده و RTT اندازه‌گیری‌شده، زمان مشاهده (`observedAtEpochMillis`)، کمینهٔ RTT نمونه‌های Remote و hostname گزارش‌شدهٔ Remote را نگه می‌دارد. `TraceLocation` کیفیت (`APPROXIMATE`, `REPORTED`, `VERIFIED`) و دانه‌بندی (`UNKNOWN`, `CITY`, `COUNTRY`, `PROBE`) دارد؛ `location=null` یعنی مکان معلوم نیست. هیچ مختصات ساختگی یا ادعای مکان واقعی روتر از GeoIP تولید نمی‌شود.
 
-تعریف مرجع این مدل‌ها در `app/src/main/java/com/voidlysmart/TraceModels.kt` است:
+`TraceMeasurement` می‌تواند شناسهٔ Remote و ASN مبدأ probe را نگه دارد. این مقادیر و نیز IP، hostname، target، profile و مختصات نباید وارد لاگ تشخیصی شوند؛ لاگ فقط event/mode/status/error enum، شمارنده‌ها و duration را ثبت می‌کند.
 
-```kotlin
-enum class TraceMode { DIRECT, VPN, REMOTE }
-enum class TraceAddressFamily { ANY, IPV4, IPV6 }
+## مقصد، hop و زمان‌بندی
 
-data class TraceRequest(
-    val mode: TraceMode,
-    val maxHops: Int = 30,
-    val timeoutPerHopMillis: Int = 1_200,
-    val addressFamily: TraceAddressFamily = TraceAddressFamily.ANY
-)
+درخواست محلی مقصد دلخواه نمی‌گیرد تا مصرف‌کننده نتواند مقصد خارج از قرارداد را به موتور تحمیل کند: `DIRECT` از endpoint پروفایل انتخاب‌شده استفاده می‌کند، `VPN` مقصد IPv4 ثابت `1.1.1.1` را از تونل فعال می‌گیرد، و `REMOTE` در موتور محلی با `INVALID_MODE` رد می‌شود.
 
-data class TraceLocation(
-    val city: String,
-    val latitude: Double,
-    val longitude: Double
-)
+`TraceRequestPolicy` سقف را ۳۰ hop می‌گذارد؛ تعداد hop معتبر ۱ تا ۳۰ و timeout معتبر هر hop برابر ۱۰۰ تا ۵۰۰۰ ms است. پیش‌فرض timeout برابر ۱۱۰۰ ms است تا با مرجع Windows `init` برابر باشد. Android timeout قابل‌تنظیم دارد، در حالی که Windows برای هر probe مقدار ثابت ۱۱۰۰ ms دارد؛ برای parity زمانی، caller باید پیش‌فرض را نگه دارد. پس از هر TTL، موتور فاصلهٔ شروع probeها را با `max(10 ms, 260 ms - elapsed)` تنظیم می‌کند. deadline کل حداکثر ۴۵ ثانیه است. پیاده‌سازی و سیاست خالص در `LocalTracerouteEngine.kt` و `TraceTimingPolicy.kt` قرار دارد.
 
-data class TraceHop(
-    val index: Int,
-    val address: String?,
-    val rttMillis: Double?,
-    val location: TraceLocation? = null
-)
+هر hop محلی از TTL=1 شروع می‌شود. آدرس responder و RTT فقط در صورت دریافت پاسخ متناظر ثبت می‌شوند؛ hop بی‌پاسخ `address=null` و `rttMillis=null` دارد. RTT از زمان monotonic ارسال همان probe تا پاسخ متناظر محاسبه می‌شود. `observedAtEpochMillis` زمان ثبت مشاهده است، نه برآورد زمان مسیر.
 
-enum class TraceStatus { RUNNING, REACHED, UNCONFIRMED, CANCELLED, FAILED }
-enum class TraceTunnelEngine { WIREGUARD, AMNEZIAWG }
+Native reply header از kind، طول واقعی آدرس و بایت‌های responder تشکیل می‌شود: kind 0 یعنی TTL/hop-limit exceeded؛ kind 1 یعنی پاسخ مقصد؛ kind 2 یعنی terminal ICMP دیگر. طول آدرس IPv4 برابر 4 و IPv6 برابر 16 است (`trace_engine.c`, `TraceReplyParser.kt`). پاسخ تنها وقتی `REACHED` می‌شود که نوع/کد ICMP مقصد مطابق خانواده باشد و آدرس responder خود target باشد: IPv4 type 3/code 3 یا IPv6 type 1/code 4. Terminal ICMP غیرمقصد با responder و RTT واقعی hop را ثبت می‌کند، سپس `UNCONFIRMED` می‌دهد؛ این پاسخ به‌اشتباه موفقیت محسوب نمی‌شود. رسیدن به سقف TTL بدون پاسخ مقصد نیز `UNCONFIRMED` است. Timeout هر hop به‌تنهایی اجرا را متوقف نمی‌کند؛ خطای terminal، خطای واقعی موتور یا deadline آن را متوقف می‌کند.
 
-enum class TraceError {
-    NO_NETWORK, NO_VPN, NO_SERVER, TARGET_NOT_ROUTED, DNS_FAILURE, SOCKET_UNAVAILABLE,
-    NETWORK_CHANGED, NETWORK_ERROR, INVALID_MODE, INVALID_TARGET, INVALID_OPTIONS, TIMEOUT
-}
+| وضعیت | معنا |
+|---|---|
+| `RUNNING` | snapshot میانی اجرای فعال. |
+| `REACHED` | پاسخ معتبر و هم‌خوان مقصد دریافت شده است. |
+| `UNCONFIRMED` | مقصد اثبات نشده؛ سقف hopها تمام شده یا ICMP terminal غیرمقصد رسیده است. |
+| `FAILED` | خطای شبکه/گزینه/مهلت؛ علت فقط با `TraceError` enum مشخص می‌شود. |
+| `CANCELLED` | وضعیت مصرف‌کننده/UI هنگام لغو؛ Flow در لغو exception را به collector می‌دهد و الزاماً snapshot نهایی منتشر نمی‌کند. |
 
-data class TraceMeasurement(
-    val mode: TraceMode,
-    val target: String,
-    val hops: List<TraceHop> = emptyList(),
-    val status: TraceStatus = TraceStatus.RUNNING,
-    val remoteOrigin: String? = null,
-    val tunnelEngine: TraceTunnelEngine? = null,
-    val error: TraceError? = null
-)
-```
+## Remote: probe با رضایت، replay فقط با GET
 
-`TraceLocation` اختیاری است و طول/عرض جغرافیایی آن باید داخل محدودهٔ معتبر باشد. موتور محلی فقط آدرس و RTT اندازه‌گیری‌شده را گزارش می‌کند و برای hopها مختصات حدس نمی‌زند؛ enrichment اختیاری با دیتابیس آفلاین مجاز بر عهدهٔ UI است و برای IP خصوصی یا ناشناخته، `location` باید خالی بماند. `remoteOrigin` فقط مختصات probe راه‌دور است، نه یک hop در مسیر. `tunnelEngine` برای snapshotهای رهگیری داخل VPN می‌تواند `WIREGUARD` یا `AMNEZIAWG` باشد.
+`RemoteTraceroute.trace(city, target, publicConsent): Flow<TraceMeasurement>` برای probe جدید رضایت صریح می‌خواهد؛ target باید IPv4 عمومی معتبر باشد. `replay(measurementId)` شناسه یا `#ID` را می‌پذیرد و فقط GET می‌فرستد، هرگز probe جدید POST نمی‌کند. `measure(...)` برای سازگاری، `trace(...).last()` را برمی‌گرداند؛ مصرف‌کننده‌ای که پیشرفت می‌خواهد باید `trace()` را collect کند.
 
-درخواست محلی مقصد دلخواه نمی‌گیرد تا UI نتواند مقصد ناخواسته‌ای را به موتور تحمیل کند. `DIRECT`، host مربوط به endpoint پروفایل VPN انتخاب‌شده را می‌گیرد. `VPN` مقصد ثابت IPv4 برابر `1.1.1.1` را می‌گیرد. `REMOTE` متعلق به `RemoteTraceroute` است و در `LocalTracerouteEngine` با `INVALID_MODE` رد می‌شود.
+Remote Flow ابتدا `RUNNING` می‌دهد، سپس سرویس Globalping را با GET poll می‌کند تا همان measurement با نوع `traceroute` به `finished` برسد. بعد از دریافت پاسخ کامل، مبدأ probe و hopهای تجمعی به ترتیب playback می‌شوند (پیش‌فرض ۱۸۰ ms بین ردیف‌ها) و در پایان وضعیت نهایی می‌آید. این playback تدریجیِ محلی است، نه stream زندهٔ hopها از provider. سقف Remote برابر ۴۰ ردیف hop به‌اضافهٔ origin index 0 است.
 
-`maxHops` باید ۱ تا ۴۰ و `timeoutPerHopMillis` باید ۱۰۰ تا ۵۰۰۰ باشد. پیش‌فرض‌ها ۳۰ hop و ۱۲۰۰ ms هستند؛ بودجهٔ کل اجرا حداکثر ۱۲۰ ثانیه است. در `ANY` آدرس‌های DNS به ترتیب resolver بررسی می‌شوند و اولین آدرسی انتخاب می‌شود که خانواده‌اش پذیرفته باشد و route واقعی در شبکهٔ انتخاب‌شده داشته باشد. `DIRECT` از IPv4 یا IPv6 پشتیبانی می‌کند. مقصد `VPN`، یعنی `1.1.1.1`، IPv4 است؛ درخواست `IPV6` برای این مقصد با `INVALID_OPTIONS` رد می‌شود.
+ورودی و پاسخ به‌صورت fail-closed بررسی می‌شوند: ID با `[A-Za-z0-9_-]{8,64}`؛ نوع measurement و ID پاسخ؛ stateهای فقط `in-progress` یا `finished`; target پاسخ به‌صورت IPv4 عمومی و تطبیق target برای probe جدید؛ timestamp قابل‌تبدیل؛ یک نتیجهٔ قابل‌استفاده؛ city مبدأ، latitude/longitude finite و در محدوده، ASN مثبت؛ status نتیجه `finished`؛ و حداکثر ۴۰ hop. آدرس hop فقط اگر IPv4 literal معتبر باشد پذیرفته می‌شود؛ پاسخ‌دهندهٔ نامعتبر/IPv6 به‌عنوان hop بی‌پاسخ با RTT/location خالی ثبت می‌شود. RTTهای finite و نامنفی به شکل میانگین و کمینه نگه داشته می‌شوند؛ مقدار نامعتبر حذف می‌شود. `REACHED` فقط وقتی آدرس یکی از hopها با target پاسخ برابر باشد، در غیر این صورت `UNCONFIRMED` است.
+
+Origin Globalping یک hop جداگانه با index 0 و provenance برابر `REPORTED/PROBE` است، نه مبدأ محلی کاربر و نه یک router hop. هیچ منبع واقعی و تأییدشدهٔ exit IPv4 از integration فعلی برای target خالی VPN پیدا نشده؛ تا زمان تحویل آن منبع، blank-target پشتیبانی نمی‌شود و lookup عمومی برای کشف IP خروجی اضافه نمی‌شود. Probe تازه همچنان پشت رضایت صریح باقی می‌ماند.
+
+سیاست مکان Remote در `TraceGeoPlausibility.kt` از کمینهٔ RTT برای حذف GeoIP دور از probe استفاده می‌کند: حد فاصله `minRTT × 150 + 200 km`. اگر dataset شهری مجاز به‌صورت offline به موتور داده نشود، GeoIP شهری null می‌ماند. hostname با الگوی GTT Amsterdam فقط یک rDNS hint تقریبی می‌دهد؛ `1.1.1.1` مکان نمی‌گیرد. Reader قالب Windows در `TraceGeoIndex.kt` صرفاً parser است: DB-IP دانلود یا به APK bundle نشده و IP hop به سرویس مکانی upload نمی‌شود. هر dataset آینده فقط با مجوز و attribution، بررسی integrity/version/size/source و دانلود اختیاری/on-demand قابل افزودن است.
 
 ## شبکه، DNS و حریم تونل
 
-موتور UDP probe می‌فرستد و برای هر hop مقدار TTL در IPv4 یا hop-limit در IPv6 را تغییر می‌دهد. پاسخ‌های ICMP را از error queue کرنل با `IP_RECVERR` و `IPV6_RECVERR` می‌خواند؛ raw socket و root لازم نیست.
+موتور محلی probeهای UDP با TTL/hop-limit می‌فرستد و پاسخ ICMP را از error queue کرنل (`IP_RECVERR`/`IPV6_RECVERR`) می‌خواند؛ root یا raw socket لازم نیست. Windows از ICMP Echo استفاده می‌کند؛ این تفاوت transport، adaptation پلتفرمی Android بدون root است. معیار parity پاسخ واقعی، ترتیب hop و وضعیت مقصد است، نه یکسان بودن packet type.
 
-- در `VPN`، علاوه بر `TRANSPORT_VPN`، همان نمونهٔ زنده و غیرمتوقف‌شوندهٔ `TunnelService` و نشست متصل با موتور تونلِ منطبق الزامی است. از API 30 به بعد، `NetworkCapabilities.getOwnerUid()` نیز باید UID همین برنامه را برگرداند؛ در API 24–29 Android این شناسهٔ عمومی را ارائه نمی‌کند، پس بررسی به نمونهٔ فعال سرویس و `Session.Connected` با موتور منطبق محدود است و هیچ permission تازه‌ای درخواست نمی‌شود. این مسیر هیچ‌وقت `VpnService.protect()` را فراخوانی نمی‌کند.
-- در `DIRECT`، مقصد endpoint پروفایل انتخاب‌شده است. اگر VPN خود برنامه فعال باشد، موتور یک شبکهٔ فیزیکیِ غیر-VPN را انتخاب می‌کند و فقط در همین مسیرِ مستقیم، socket را با `protect()` از تونل خارج می‌کند. از API 30 به بعد، مالک UID شبکه باید دقیقاً UID برنامه باشد؛ از API 29، نشست همین `VpnService` باید متصل باشد و `isLockdownEnabled()` باید `false` گزارش کند. APIهای 24–28 نمی‌توانند مالک VPN و وضعیت Lockdown را به‌طور امن تأیید کنند، پس `DIRECT` با VPN فعال در این نسخه‌ها fail-closed می‌شود. VPN سیستمی/نامرتبط و Lockdown هرگز bypass نمی‌شوند.
-- `onRevoke()` و درخواست توقف، وضعیت `stopping` را فوراً ثبت می‌کنند؛ همهٔ مسیرهای teardown نیز پیش از بستن native tunnel، پرچم مستقل `tearingDown` را ثبت می‌کنند. قبل از هر ارسال، Network/route و Session دوباره سنجیده می‌شوند؛ یک قفل اختصاصی هر اجرا، این سنجش و ارسال را با علامت‌گذاری callback تغییر شبکه سری می‌کند. حالت `DIRECT` با VPN فعال علاوه بر آن، ارسال را با همان قفل lifecycle سرویس سری می‌کند؛ `protectTraceSocket()` نیز مالکیت و وضعیت سرویس را در همین قفل می‌سنجد. اگر callback تغییر شبکه یا توقف سرویس زودتر علامت بزند، probe رد می‌شود؛ اگر ارسال از قبل وارد بخش اتمی شده باشد، کامل می‌شود پیش از ثبت تغییر، و اجرای بعدی متوقف می‌شود.
-- اگر endpoint یک IP عددی IPv4 یا IPv6 باشد، مرحلهٔ DNS حذف می‌شود. نام endpoint روی همان شبکهٔ انتخاب‌شده resolve می‌شود، نه با resolver پیش‌فرض پردازش: API 29+ از `DnsResolver` با `Network` صریح و `CancellationSignal` استفاده می‌کند؛ API 24–28 از `Network.getAllByName()` روی worker محدود و جدا استفاده می‌کنند. مهلت DNS پنج ثانیه است؛ DNS و probe از شبکه‌های متفاوت استفاده نمی‌کنند و fallback به شبکهٔ پیش‌فرض یا DNS عمومی ندارند.
-- routeهای همان شبکه پیش از ارسال بررسی می‌شوند؛ route با prefix اختصاصی‌تر ملاک است. از API 33 به بعد نوع route نیز بررسی می‌شود تا route غیر-unicast مقصد را مجاز نکند.
-- اگر bind، DNS، انتخاب شبکه یا route امن ممکن نباشد، اجرا fail-closed می‌شود. fallback به شبکهٔ پیش‌فرض یا retry روی شبکهٔ دیگری وجود ندارد.
-- اگر برنامه از VPN با تنظیم split-tunnel مستثنا شده باشد، رهگیری `VPN` وقتی شبکهٔ فعال/route مقصد VPN قابل استفاده نباشد رد می‌شود. مقصدی که route متناظر روی VPN ندارد، پیش از فرستادن probe رد می‌شود.
+- `VPN`: مقصد فقط `1.1.1.1` است و network/session باید متعلق به session زندهٔ Voidly و engine منتخب باشد. از `protect()` در VPN یا Remote استفاده نمی‌شود.
+- `DIRECT`: مقصد endpoint پروفایل منتخب است. اگر VPN خود Voidly فعال باشد، socket اختصاصی Direct فقط با owner و Lockdown guard مجاز از VPN خارج می‌شود. API 24–28 هنگام VPN فعال fail-closed است چون مالکیت/Lockdown را نمی‌توان به‌طور امن تأیید کرد؛ VPN نامرتبط و Lockdown bypass نمی‌شوند.
+- انتخاب Network، route، DNS و socket به همان Network مقیدند. DNS برای IP literal حذف می‌شود؛ نام endpoint با `Network.getAllByName()` روی worker محدود در API 24–28 یا `DnsResolver` شبکه‌محور و `CancellationSignal` از API 29 به بعد resolve می‌شود. مهلت DNS پنج ثانیه است؛ fallback به default/public DNS وجود ندارد. پاسخ پس از cancel/timeout/network-change کنار گذاشته می‌شود.
+- Network، route و Session پیش از بازکردن socket و پیش از هر probe دوباره اعتبارسنجی می‌شوند. تغییر Network، split-tunnel ناسازگار، ازدست‌رفتن route، Lockdown یا ناسازگاری owner باعث توقف fail-closed می‌شود؛ مهاجرت خودکار به شبکهٔ دیگری وجود ندارد.
+- UI مطابق تصمیم ثبت‌شده ابتدا state محلی را `CANCELLED` می‌کند و سپس collector را لغو می‌کند. API 29+ DNS قابل cancel است؛ در API 24–28 فراخوانی مسدودکنندهٔ سیستم ممکن است تا پایان طبیعی در worker محدود ادامه یابد، ولی پاسخ دیررس مصرف نمی‌شود.
 
-در تغییر شبکه، تغییر Network پیش‌فرض Android، از دست‌رفتن شبکهٔ انتخاب‌شده، حذف route لازم یا ناسازگاری نشست VPN، نتیجه با `FAILED` و `NETWORK_CHANGED` پایان می‌گیرد. موتور خودکار از Wi‑Fi به Mobile Data یا از یک Network به دیگری مهاجرت نمی‌کند. اگر Android همان Network VPN را هنگام تغییر شبکهٔ زیرین زنده نگه دارد و Network پیش‌فرض عوض نشود، probe همچنان به همان VPN Network مقید می‌ماند؛ با ازبین‌رفتن آن Network، رهگیری متوقف می‌شود.
+`minSdk` برابر 24 باقی می‌ماند. این guardها از روی سورس بازبینی شده‌اند؛ آزمون standalone به‌تنهایی رفتار واقعی Android، VPN engine، split tunneling یا device network را اثبات نمی‌کند.
 
-## hopها، وضعیت نهایی و خطاها
+## مالکیت و آزمون
 
-شمارهٔ hop محلی از ۱ شروع می‌شود. `address` فقط آدرس واقعیِ دریافت‌شده از ICMP و `rttMillis` فقط مدت monotonic همان probe تا پاسخ متناظر است. برای probe بی‌پاسخ هر دو `null` هستند؛ موتور نه آدرس، RTT و نه مختصات ساختگی تولید می‌کند. Timeout یک hop یک hop خالی ثبت می‌کند و تا رسیدن به `maxHops` ادامه می‌دهد.
-
-- `RUNNING`: اجرا در جریان است؛ snapshot میانی است.
-- `REACHED`: پاسخ ICMP port-unreachable متناظر از خود مقصد دریافت شده است (IPv4 type 3/code 3 یا IPv6 type 1/code 4).
-- `UNCONFIRMED`: سقف hopها تمام شده، اما رسیدن به مقصد اثبات نشده است. این نتیجه شکست قطعی اتصال نیست.
-- `FAILED`: اجرا به‌علت خطا یا پایان بودجهٔ کل متوقف شده؛ جزئیات در `measurement.error` است.
-- `CANCELLED`: state محلی UI است؛ موتور هنگام لغو Flow snapshot نهایی `CANCELLED` منتشر نمی‌کند.
-
-نگاشت `TraceError` در موتور فعلی:
-
-| خطا | معنی |
-|---|---|
-| `NO_NETWORK` | شبکهٔ مناسب برای حالت درخواستی پیدا نشد. |
-| `NO_VPN` | نشست Voidly متصل یا شبکهٔ فعال VPN نیست. |
-| `NO_SERVER` | پروفایل/endpoint منتخب در دسترس نیست. |
-| `TARGET_NOT_ROUTED` | شبکهٔ انتخاب‌شده route قابل استفاده برای مقصد ندارد. |
-| `DNS_FAILURE` | نام endpoint روی همان Network resolve نشد یا خانوادهٔ لازم وجود نداشت. |
-| `SOCKET_UNAVAILABLE` | ایجاد یا bind کردن native socket ممکن نبود. |
-| `NETWORK_CHANGED` | Network، route یا نشست تونل حین اجرا تغییر کرد. |
-| `NETWORK_ERROR` | ارسال probe یا خواندن خطای شبکه شکست خورد. |
-| `INVALID_MODE` | `REMOTE` به موتور محلی داده شد. |
-| `INVALID_OPTIONS` | محدودیت گزینه‌ها نقض شد؛ از جمله IPv6 برای مقصد ثابت VPN. |
-| `TIMEOUT` | مهلت DNS پنج‌ثانیه‌ای یا بودجهٔ کل اجرای traceroute تمام شد. |
-| `INVALID_TARGET` | رزرو شده برای اعتبارسنجی مقصد؛ مسیر فعلی endpoint را از پروفایل می‌گیرد و این خطا را emit نمی‌کند. |
-
-لغو Flow به‌صورت `CancellationException` به مصرف‌کننده می‌رسد. UI باید پیش از لغو collector `Job`، state محلی را `CANCELLED` کند و نباید منتظر snapshot نهایی از همان Flow بماند. لغو Job به resolver API 29+ سیگنال cancellation می‌دهد؛ در API 24–28 worker DNS interrupt می‌شود و خود Flow فوراً برمی‌گردد، اما فراخوانی مسدودکنندهٔ سیستم ممکن است در پس‌زمینه تا پایان طبیعی ادامه یابد. چون فقط یک worker DNS با صف صفر وجود دارد، چنین فراخوانی‌هایی worker یا کارهای منتظر را انباشته نمی‌کنند. پاسخ دیررس DNS پس از لغو، timeout یا تغییر Network پذیرفته یا مصرف نمی‌شود. بلوک `finally` فایل‌دسکریپتور native را می‌بندد و `NetworkCallback` را unregister می‌کند. انتظار native در هر نوبت حداکثر ۱۰۰ ms است تا coroutine لغو را زود بررسی کند.
-
-## سازگاری Android و محدودیت‌ها
-
-`minSdk` پروژه ۲۴ باقی می‌ماند؛ کد با `compileSdk 36` ساخته می‌شود. `Network` و `Network.getAllByName()` پیش از API 24 موجودند. `DnsResolver` و `VpnService.isLockdownEnabled()` از API 29 در دسترس‌اند؛ `NetworkCapabilities.getOwnerUid()` از API 30 در دسترس است. `NetworkRequest.Builder.clearCapabilities()` فقط از API 30 است؛ از API 24 تا 29، همان سه capability پیش‌فرضِ builder (`NOT_RESTRICTED`، `TRUSTED` و `NOT_VPN`) جداگانه حذف می‌شوند تا callback بتواند Network VPN را هم ببیند. خواندن نوع route از API 33 به بعد guard شده است.
-
-مراجع رسمی Android برای APIهای استفاده‌شده: [`DnsResolver`](https://developer.android.com/reference/android/net/DnsResolver)، [`NetworkCapabilities.getOwnerUid()`](https://developer.android.com/reference/android/net/NetworkCapabilities#getOwnerUid()) و [`VpnService.isLockdownEnabled()`](https://developer.android.com/reference/android/net/VpnService#isLockdownEnabled()).
-
-تحویل ICMP error-queue بین کرنل‌ها و مسیرهای Android یکسان نیست. Firewall، peer VPN، اپراتور، روتر یا سازندهٔ دستگاه ممکن است ICMP را حذف کند یا socket option را نپذیرد. در آن حالت موتور hop بی‌پاسخ یا خطای واقعی socket/network گزارش می‌کند. موفقیت build و unit test به‌تنهایی رفتار واقعی را روی هر گوشی اثبات نمی‌کند؛ WireGuard، AmneziaWG، IPv4، IPv6، split-tunnel، قطع/تغییر شبکه و لغو باید روی دستگاه‌های مورد پشتیبانی آزموده شوند.
-
-`RemoteTraceroute` مستقل از این موتور است؛ از Globalping استفاده می‌کند، به رضایت صریح برای اندازه‌گیری عمومی نیاز دارد و مسیر خود دستگاه را اندازه نمی‌گیرد.
-
-## مالکیت فایل‌ها
-
-- **UI / Muse:** صفحه‌های رهگیری، نقشه، visualization، localization و جمع‌آوری/نمایش Flow. از مدل‌های مشترک استفاده کند و موتور native/network را تغییر ندهد.
-- **موتور / Cue:** `LocalTracerouteEngine.kt`، `TraceNative.kt`، `TraceModels.kt` با هماهنگی قبل از هر تغییر قرارداد، `TunnelService.kt` فقط برای شناسایی backend و محافظت socket در رهگیری مستقیم، `app/src/main/cpp/`، تنظیم native build در `app/build.gradle.kts` و این سند.
-- **آزمون:** `app/src/test/java/com/voidlysmart/TraceRoutePolicyTest.kt`؛ UI/map فایل‌های متعلق به Muse هستند و در این تغییرات دست‌نخورده می‌مانند.
+Cue مالک engine/native/network safety/API و regression tests روی `feature/cue-trace-engine` است. Muse مالک UI/globe/Flow consumer و visualization است؛ ChatGPT هماهنگ‌کنندهٔ integration. تغییرات API باید قبل از ادغام در integration به Cue و مصرف‌کننده pin شوند. Windows `init` مرجع زمان‌بندی و Remote behavior است. پذیرش نهایی نیاز به build مشخص، آزمون واقعی Direct/VPN/Remote و تأیید مالک دارد؛ CI به‌تنهایی کافی نیست.
