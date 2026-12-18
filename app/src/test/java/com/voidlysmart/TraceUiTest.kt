@@ -16,7 +16,7 @@ class TraceUiTest {
     @Test fun requestDefaultsAndValidation() {
         val request = TraceRequest(TraceMode.DIRECT)
         assertEquals(30, request.maxHops)
-        assertEquals(1_200, request.timeoutPerHopMillis)
+        assertEquals(TraceRequestPolicy.DEFAULT_TIMEOUT_PER_HOP_MILLIS, request.timeoutPerHopMillis)
         // Canonical model carries no init validation; the engine rejects
         // out-of-range options with INVALID_OPTIONS.
         assertEquals(TraceAddressFamily.ANY, request.addressFamily)
