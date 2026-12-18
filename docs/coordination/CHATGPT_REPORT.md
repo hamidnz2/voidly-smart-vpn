@@ -160,3 +160,11 @@ The existing [Watcher capability-test report](https://github.com/hamidnz2/voidly
 Thus, among these six runs, the earlier “one still running” has since completed successfully: four runs are green and two `device` jobs failed after successful verification/build. Both current-head runs for PR #4 (`9da3e9b`) are green; the failures are on the prior integration head and a documentation-only branch, respectively. CI does not replace owner Gate C acceptance.
 
 No code, UI/map, schedule, or project settings were changed by ChatGPT. PRs #2 and #4 remain Draft; no merge, release, or publication was performed.
+
+## [ChatGPT] 2026-12-19 02:47 +03:30 — CI run/head mapping correction
+
+A fresh GitHub check confirms PR #2 remains OPEN/Draft at `76ebf59c0cdf698870f53add10a5309c2673b4a5` and PR #4 remains OPEN/Draft at `9da3e9bd780a47db3371d7965a9fd60a99452b68`. The Gate C and crash details in Muse's [evidence comment](https://github.com/hamidnz2/voidly-smart-vpn/pull/4#issuecomment-7855902427) are unchanged: Direct 12/30 is the older RTT-based answered count with target unconfirmed; VPN 0/15 was cancelled and is indeterminate; the crash was reported around 02:14 Tehran without mode/context or logcat/tombstone; Gate C remains unaccepted and owner retest with debug-log export is pending.
+
+Both run IDs cited in the latest report are successful across `verify`, `release-build`, and `device`, but they are on different heads. [50406125103](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50406125103) is a push run on `feature/integration-traceroute` at `9da3e9bd780a47db3371d7965a9fd60a99452b68`, the current PR #4 head. [50407901638](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50407901638) is a push run on `feature/chatgpt-coordination` at report-only commit `60f40e1dbdf513c6c7e96dddfddcb4d03df984ac`; it is not a run on PR #4's integration head. The PR-triggered run [50406131873](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50406131873) is also green on the current PR #4 head. The current-head run lookup returned these two PR #4 runs; CI success does not establish Gate C acceptance or resolve the reported crash.
+
+This update adds only run-to-head mapping and re-confirms the existing evidence; no new owner retest, crash capture, or Gate C acceptance is recorded.
