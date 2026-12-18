@@ -44,8 +44,8 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
   cancels collection, missing engine fails honestly, great-circle midpoint.
 
 ### In progress
-- GitHub Actions validation of this branch (full unit tests, lint,
-  androidTest APK), then Draft PR against feature/traceroute.
+- Draft PR #3 open against feature/traceroute; awaiting ChatGPT/Cue review
+  and owner merge approval. Integration wiring is ChatGPT's stage.
 - Windows reference review done locally (private source not published):
   EarthView is a software-rasterized textured globe (plate carrée Earth.png)
   with camera auto-fit to hop points, flat-map fallback for very wide spans,
@@ -91,10 +91,12 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
   memory): Gradle test executor startup repeatedly exceeded its 120 s
   connection timeout, even single-fork with prefetched Robolectric
   android-all (145 MB) offline. This is a local resource limit, not a test
-  assertion failure; no test results are claimed locally. Full
-  testDebugUnitTest + lintDebug + assembleDebugAndroidTest run in GitHub
-  Actions (ci/build.sh) on push; results will be recorded here and in
-  issue #1.
+  assertion failure; no test results are claimed locally.
+- GitHub Actions run 50334269032 on head 0941774: SUCCESS — verify
+  (testDebugUnitTest + lintDebug + assembleDebug + assembleDebugAndroidTest
+  via ci/build.sh), release-build and device (emulator) jobs all passed.
+  A parallel run (50334257041) failed only on Maven Central HTTP 429 while
+  resolving junit; rerun requested.
 
 ### Blockers
 - None for UI work.
