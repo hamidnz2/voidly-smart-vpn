@@ -46,7 +46,7 @@ class TraceRoutePolicyTest {
 
     @Test fun optionsAreBounded() {
         assertEquals(
-            TraceRequest(TraceMode.DIRECT, maxHops = 30, timeoutPerHopMillis = 1_200,
+            TraceRequest(TraceMode.DIRECT, maxHops = 30, timeoutPerHopMillis = 1_100,
                 addressFamily = TraceAddressFamily.ANY),
             TraceRequest(TraceMode.DIRECT)
         )

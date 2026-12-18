@@ -42,7 +42,13 @@ class TraceGeoIndex(private val bytes: ByteArray) {
                     val lon = data.getShort(p + 2) / 100.0
                     if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
                     val city = String(bytes, p + 5, bytes[p + 4].toInt() and 255, Charsets.UTF_8)
-                    return TraceLocation(city, lat, lon)
+                    return TraceLocation(
+                        city,
+                        lat,
+                        lon,
+                        TraceLocationQuality.APPROXIMATE,
+                        TraceLocationGranularity.CITY
+                    )
                 }
             }
         }

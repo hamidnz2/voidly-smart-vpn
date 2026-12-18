@@ -2,9 +2,23 @@ package com.voidlysmart
 
 import java.net.InetAddress
 
-internal data class TraceReply(val address: InetAddress, val reached: Boolean)
+internal enum class TraceReplyKind(val nativeValue: Int) {
+    HOP_LIMIT_EXCEEDED(0),
+    DESTINATION_REACHED(1),
+    TERMINAL_ERROR(2)
+}
 
-/** Decodes the native response: reached flag, address byte count, then the responder address. */
+internal data class TraceReply(val address: InetAddress, val kind: TraceReplyKind) {
+    val reached: Boolean get() = kind == TraceReplyKind.DESTINATION_REACHED
+    val shouldStop: Boolean get() = kind != TraceReplyKind.HOP_LIMIT_EXCEEDED
+    val terminalStatus: TraceStatus? get() = when (kind) {
+        TraceReplyKind.HOP_LIMIT_EXCEEDED -> null
+        TraceReplyKind.DESTINATION_REACHED -> TraceStatus.REACHED
+        TraceReplyKind.TERMINAL_ERROR -> TraceStatus.UNCONFIRMED
+    }
+}
+
+/** Decodes native kind, address-byte-count, and the actual ICMP responder address. */
 internal object TraceReplyParser {
     fun decode(bytes: ByteArray): TraceReply {
         val expectedAddressLength = when (bytes.size) {
@@ -12,11 +26,13 @@ internal object TraceReplyParser {
             IPV6_RESPONSE_SIZE -> IPV6_ADDRESS_LENGTH
             else -> throw IllegalArgumentException("Invalid traceroute response size")
         }
-        if (bytes[0].toInt() !in 0..1 || (bytes[1].toInt() and 0xff) != expectedAddressLength) {
-            throw IllegalArgumentException("Invalid traceroute response header")
+        val kind = TraceReplyKind.entries.firstOrNull { it.nativeValue == bytes[0].toInt() }
+            ?: throw IllegalArgumentException("Invalid traceroute response kind")
+        if ((bytes[1].toInt() and 0xff) != expectedAddressLength) {
+            throw IllegalArgumentException("Invalid traceroute response address length")
         }
         val address = InetAddress.getByAddress(bytes.copyOfRange(2, bytes.size))
-        return TraceReply(address, bytes[0].toInt() == 1)
+        return TraceReply(address, kind)
     }
 
     private const val IPV4_ADDRESS_LENGTH = 4

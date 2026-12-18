@@ -92,4 +92,26 @@ SHA-256 فایل دانلودشده با `SHA256SUMS.txt` همان artifact تط
 - **Hop/RTT/status:** پاسخ‌های ICMP error queue آدرس responder و RTT سنجیده‌شده از send تا receive را می‌دهند. hop بی‌پاسخ با آدرس و RTT تهی حفظ می‌شود، پاسخ مقصد معتبر `REACHED` است، اتمام max hops بدون پاسخ مقصد `UNCONFIRMED` می‌ماند و خطای واقعی `FAILED` با enum خطا می‌شود. Flow ابتدا `RUNNING` و snapshotهای کامل تجمعی می‌فرستد؛ هنگام cancellation UI باید `CANCELLED` را پیش از لغو collector تنظیم کند.
 - **IPv6 header regression:** C قبلاً marker طول 6 را برای پاسخ IPv6 هجده‌بایتی می‌نوشت، در حالی که parser شانزده‌بایتی لازم می‌دانست؛ در نتیجه پاسخ‌های IPv6 به `NETWORK_ERROR` می‌رسیدند. اکنون marker برابر 16 است و parser داخلی مشترک این قرارداد را enforce می‌کند. پنج تست decoder، IPv4/IPv6 intermediate و destination/reached و رد marker قدیمی را می‌پوشانند.
 - **Privacy logs:** formatter فقط enumها، شمارنده‌های aggregate (hop/answered/silent/route-location) و مدت را چاپ می‌کند. تست regression نمونه‌های IP، hostname، شهر و مختصات را بررسی می‌کند؛ هیچ متن خام هدف، پروفایل یا exception وارد لاگ نمی‌شود. تداوم/اتمام/لغو ثبت می‌شوند بدون تغییر در semantics جریان.
-- **اجرای فعلی:** شش تست متمرکز standalone پاس شدند (5 decoder + 1 diagnostics privacy); `git diff --check` پاک است. تلاش Gradle برای `:app:testDebugUnitTest --tests com.voidlysmart.TraceReplyParserTest --offline` قبل از compile به‌علت نبود Android SDK (`ANDROID_HOME`/`sdk.dir`) fail شد. CI قدیمی برای commit `223d2ad...`، hash APK آن و emulator crash بالاتر ثبت شده‌اند, اما آنها APK/build تازهٔ این fix را تأیید نمی‌کنند. تست end-to-end روی دستگاه و تعیین APK نصب‌شده تا دریافت hash/build ref باز هستند.
+- **اجرای فعلی:** شش تست متمرکز standalone پاس شدند (5 decoder + 1 diagnostics privacy); `git diff --check` پاک است. تلاش Gradle برای `:app:testDebugUnitTest --tests com.voidlysmart.TraceReplyParserTest --offline` قبل از compile به‌علت نبود Android SDK (`ANDROID_HOME`/`sdk.dir`) fail شد. CI قدیمی برای commit `223d2ad...`، hash APK آن و emulator crash بالاتر ثبت شده‌اند, و runهای مربوط به commit جدید در بخش «نتیجهٔ نهایی CI» ثبت شده‌اند. تست end-to-end روی دستگاه و تعیین APK نصب‌شده تا دریافت hash/build ref باز هستند.
+
+
+## نتیجهٔ نهایی CI برای commit `e739a3d9fe862f3c8ff8f5273e517e26ad4761e4`
+
+دو run مربوط به همین commit موفق شدند: push `50351006778` و pull request `50351017061`. هر دو `verify`، `release-build` و Android integration را پاس کردند؛ مجموع checkهای PR برابر 6 موفق از 6 است. این نتایج build و آزمون CI فعلی را تأیید می‌کنند؛ آزمون گوشی واقعی انجام نشده است. گزارش پیشین در زمان pending بودن runها نوشته شده بود. اجرای محلی Gradle همچنان به‌علت Android SDK مفقود (`ANDROID_HOME`/`sdk.dir`) پیش از compile متوقف می‌شود. hash/build ref APKای که روی گوشی نصب شده دریافت نشده، پس نمی‌توان آن را به artifact یا commit خاصی نسبت داد.
+
+
+## پیگیری CI پس از commit گزارش‌ها `f462a9f9c2ebedd3f9e941aa2ef026676fcf765e`
+
+این commit فقط گزارش‌ها را تغییر داده است. push run `50352152891` هر سه check را پاس کرد. PR run `50352161714`: `verify` و `release-build` موفق، Android device integration ناموفق؛ `DeviceTest` با پیام «Process crashed» پایان یافت. Retry همان job نیز شکست را تکرار کرد؛ خروجی امن retry signal/module را مشخص نکرد، اما تلاش اولیه signal 11 در `libam-go.so` ثبت کرده بود. در مقابل، commit کد موتور `e739a3d9fe862f3c8ff8f5273e517e26ad4761e` هر شش check را در runهای push و PR پاس کرد. پس وضعیت فعلی PR برای head گزارش‌محور یک check ناموفق دارد؛ شواهد موجود آن را به تغییر گزارش‌ها نسبت نمی‌دهد. اجرای محلی Gradle هنوز پیش از compile به‌علت نبود Android SDK در Sandbox متوقف می‌شود.
+
+این نتیجه وضعیت زمان head `f462a9f` را توصیف می‌کند؛ وضعیت head بعدی در بخش زیر آمده است.
+
+
+## نتیجهٔ CI برای commit گزارش‌ها `554a2395ccce1f4ad547cb06f196f2f069d2b323`
+
+run push `50353752731` و run PR `50353760152` هر دو verify، release-build و Android device integration را پاس کردند؛ همان head شش check سبز از شش داشت. شکست DeviceTest در head گزارش‌محور پیشین `f462a9f` در این اجراهای بعدی تکرار نشد و علت آن شکست قبلی قطعی نشده است. این commit فقط گزارش‌ها را تغییر داده؛ نتیجهٔ 6/6 تست standalone decoder/diagnostics و محدودیت اجرای محلی Gradle به‌علت نبود Android SDK تغییری نکرده است. تست واقعی روی گوشی و تعیین دقیق APK نصب‌شده هنوز به hash/build ref نیاز دارد.
+
+
+## CI result for report-only head `7aae2349e9f7b05ea5c7082ecaac60efd5753f1c`
+
+Push run `50354964151`: `verify` and `release-build` passed; Android device integration failed when `DeviceTest` crashed (signal 11, `libam-go.so`). PR run `50354970884` passed `verify`, `release-build`, and device integration (3/3 jobs, 6/6 PR checks). The failure did not occur in the simultaneous PR run, so the push/PR emulator discrepancy remains unexplained; no source code changed after the fully green engine commit `e739a3d`. Focused standalone regression tests remain 6/6; full local Gradle execution is blocked before compilation by the unavailable Android SDK. The installed APK/build cannot be identified without its hash or build reference.
