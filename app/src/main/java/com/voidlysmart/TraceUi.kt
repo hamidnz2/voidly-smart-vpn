@@ -183,14 +183,9 @@ fun TraceScreen(
     }
 
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            stringResource(R.string.trace_title),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold
-        )
         if (mode == TraceMode.DIRECT) {
             Text(
                 stringResource(R.string.trace_direct_note),
@@ -351,8 +346,8 @@ private fun TraceHopRow(hop: TraceHop) {
                         style = MaterialTheme.typography.bodyMedium,
                         fontFamily = FontFamily.Monospace,
                         softWrap = true,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = Int.MAX_VALUE,
+                        overflow = TextOverflow.Visible,
                         color = if (silent) {
                             MaterialTheme.colorScheme.error
                         } else {
@@ -372,8 +367,8 @@ private fun TraceHopRow(hop: TraceHop) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     softWrap = true,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = Int.MAX_VALUE,
+                    overflow = TextOverflow.Visible
                 )
             }
             Text(

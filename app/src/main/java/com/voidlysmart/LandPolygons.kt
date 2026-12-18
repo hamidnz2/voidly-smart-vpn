@@ -107,7 +107,7 @@ internal fun fitRouteCamera(
             .coerceIn(-1.0, 1.0)
         maxAngle = maxOf(maxAngle, kotlin.math.acos(dot))
     }
-    val padded = maxAngle + Math.toRadians(8.0)
-    val zoom = (0.92 / sin(padded)).toFloat().coerceIn(1f, 2.2f)
+    val padded = maxAngle + Math.toRadians(4.0)
+    val zoom = (0.92 / sin(padded)).toFloat().coerceIn(1f, 3.5f)
     return Triple(centerLat, centerLon, zoom)
 }

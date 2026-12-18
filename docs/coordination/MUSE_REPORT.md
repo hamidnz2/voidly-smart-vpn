@@ -151,3 +151,14 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
   (matches run SHA256SUMS.txt, recomputed after download).
 - Problems: none in code/CI this stage. Local unit-test executor resource
   limit remains; CI is the full test path. PR #3 draft, no merge.
+
+### Owner screenshot fixes (2026-12-18 night)
+- Clustered same-centroid hop markers with combined labels (e.g. 12·13);
+  coordinates never moved/invented. Thicker glowing animated great-circle
+  path; auto camera fit zoom up to 3.5; responsive square globe (max
+  430dp); duplicate Traceroute title removed; 112dp bottom scroll padding
+  so content clears bottom nav; IPv4/IPv6 full wrap, no ellipsis;
+  screenshots remain allowed (no FLAG_SECURE anywhere).
+- Local assembleDebug + lintDebug passed; unit tests via CI.
+- [Cue] asked on Issue #1 for city-level GeoIP contract check, origin hop
+  emission, UNCONFIRMED completeness. No merge/publish without owner approval.

@@ -6,7 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -131,7 +132,7 @@ fun TraceGlobe(
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(280.dp)
+            .aspectRatio(1f).heightIn(max = 430.dp)
             .semantics { this.contentDescription = contentDescription }
             .pointerInput(Unit) {
                 // Drag rotates, pinch zooms; redraws happen only on state
@@ -140,7 +141,7 @@ fun TraceGlobe(
                     userMoved = true
                     centerLon -= pan.x * 0.3 / zoom
                     centerLat = (centerLat + pan.y * 0.3 / zoom).coerceIn(-80.0, 80.0)
-                    zoom = (zoom * gestureZoom).coerceIn(0.7f, 2.2f)
+                    zoom = (zoom * gestureZoom).coerceIn(0.7f, 3.5f)
                 }
             }
             .pointerInput(Unit) {
@@ -154,7 +155,7 @@ fun TraceGlobe(
                 })
             }
     ) {
-        val radius = min(size.width, size.height) * 0.44f * zoom
+        val radius = min(size.width, size.height) * 0.46f * zoom
         val center = Offset(size.width / 2, size.height / 2)
         val lat0 = Math.toRadians(centerLat)
         val lon0 = Math.toRadians(centerLon)
@@ -225,10 +226,16 @@ fun TraceGlobe(
                 val prev = last
                 if (prev != null && next != null) {
                     drawLine(
+                        color = accent.copy(alpha = 0.25f),
+                        start = prev,
+                        end = next,
+                        strokeWidth = 7.dp.toPx()
+                    )
+                    drawLine(
                         color = accent,
                         start = prev,
                         end = next,
-                        strokeWidth = 2.dp.toPx(),
+                        strokeWidth = 3.dp.toPx(),
                         pathEffect = if (dashed) {
                             PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
                         } else {
@@ -240,36 +247,37 @@ fun TraceGlobe(
             }
         }
 
-        // Hop markers with their hop numbers.
-        located.forEachIndexed { i, hop ->
-            val location = hop.location ?: return@forEachIndexed
-            val point = project(location.latitude, location.longitude) ?: return@forEachIndexed
-            val fraction = (progress - i).coerceIn(0f, 1f)
+        // Hop markers: hops sharing (near-)identical approximate coordinates
+        // are clustered into one marker with a combined label (e.g. "12·13")
+        // so points and numbers never overlap. Coordinates are never moved.
+        val clusters = clusterLocatedHops(located)
+        clusters.forEachIndexed { ci, cluster ->
+            val point = project(cluster.latitude, cluster.longitude) ?: return@forEachIndexed
+            val fraction = (progress - cluster.firstOrder).coerceIn(0f, 1f)
             if (fraction <= 0f) return@forEachIndexed
-            val silent = hop.address == null && hop.index > 0
+            val silent = cluster.hops.all { it.address == null && it.index > 0 }
+            val markerRadius = (5 + min(cluster.hops.size - 1, 3)).dp.toPx()
             if (silent) {
-                // No-reply hop: hollow ring with a cross, clearly distinct.
-                drawCircle(
-                    noReply.copy(alpha = fraction), 6.dp.toPx(), point,
-                    style = Stroke(2.dp.toPx())
-                )
+                drawCircle(noReply.copy(alpha = fraction), markerRadius + 1.dp.toPx(), point, style = Stroke(2.dp.toPx()))
                 val d = 4.dp.toPx()
-                drawLine(
-                    noReply.copy(alpha = fraction),
-                    point + Offset(-d, -d), point + Offset(d, d), 2.dp.toPx()
-                )
-                drawLine(
-                    noReply.copy(alpha = fraction),
-                    point + Offset(-d, d), point + Offset(d, -d), 2.dp.toPx()
-                )
+                drawLine(noReply.copy(alpha = fraction), point + Offset(-d, -d), point + Offset(d, d), 2.dp.toPx())
+                drawLine(noReply.copy(alpha = fraction), point + Offset(-d, d), point + Offset(d, -d), 2.dp.toPx())
             } else {
-                drawCircle(accent.copy(alpha = fraction), 5.dp.toPx(), point)
+                drawCircle(accent.copy(alpha = fraction * 0.3f), markerRadius + 5.dp.toPx(), point)
+                drawCircle(accent.copy(alpha = fraction), markerRadius, point)
                 drawCircle(Color.White.copy(alpha = fraction * 0.9f), 2.dp.toPx(), point)
             }
+            if (cluster.hops.size > 1) {
+                drawCircle(accent.copy(alpha = fraction * 0.7f), markerRadius + 8.dp.toPx(), point, style = Stroke(1.5.dp.toPx()))
+            }
+            val label = cluster.hops.joinToString("·") { it.index.toString() }
+            val measured = textMeasurer.measure(label, TextStyle(fontSize = 11.sp))
+            val labelX = (point.x + 10.dp.toPx()).coerceAtMost(size.width - measured.size.width - 4.dp.toPx())
+            val labelY = (point.y - measured.size.height / 2f).coerceIn(2.dp.toPx(), size.height - measured.size.height - 2.dp.toPx())
             drawText(
                 textMeasurer = textMeasurer,
-                text = hop.index.toString(),
-                topLeft = point + Offset(8.dp.toPx(), -8.dp.toPx()),
+                text = label,
+                topLeft = Offset(labelX, labelY),
                 style = TextStyle(color = labelColor.copy(alpha = fraction), fontSize = 11.sp)
             )
         }
@@ -299,4 +307,30 @@ internal fun greatCirclePoint(
     val lat = Math.toDegrees(atan2(z, sqrt(x * x + y * y)))
     val lon = Math.toDegrees(atan2(y, x))
     return lat to lon
+}
+
+/** A group of located hops sharing (near-)identical approximate coordinates. */
+internal data class HopCluster(
+    val latitude: Double,
+    val longitude: Double,
+    val hops: List<TraceHop>,
+    val firstOrder: Int
+)
+
+/**
+ * Groups hops whose approximate coordinates coincide (country centroids are
+ * identical for same-country hops) so markers/labels do not overlap.
+ * Coordinates themselves are never altered or invented.
+ */
+internal fun clusterLocatedHops(located: List<TraceHop>): List<HopCluster> {
+    val groups = LinkedHashMap<Pair<Long, Long>, MutableList<Pair<Int, TraceHop>>>()
+    located.forEachIndexed { order, hop ->
+        val loc = hop.location ?: return@forEachIndexed
+        val key = Math.round(loc.latitude * 20) to Math.round(loc.longitude * 20)
+        groups.getOrPut(key) { mutableListOf() }.add(order to hop)
+    }
+    return groups.values.map { entries ->
+        val first = entries.first().second.location!!
+        HopCluster(first.latitude, first.longitude, entries.map { it.second }, entries.first().first)
+    }
 }

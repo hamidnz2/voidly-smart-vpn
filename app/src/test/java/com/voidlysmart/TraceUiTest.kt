@@ -132,3 +132,19 @@ class TraceUiTest {
         assertEquals(45.0, lon, 0.001)
     }
 }
+
+class TraceGlobeClusterTest {
+    @Test fun sameCentroidHopsClusterWithoutMovingCoordinates() {
+        val de = TraceLocation("Germany", 51.16, 10.45)
+        val hops = listOf(
+            TraceHop(11, "192.0.2.11", 20.0, TraceLocation("Iran", 32.42, 53.68)),
+            TraceHop(12, "192.0.2.12", 30.0, de),
+            TraceHop(13, "192.0.2.13", 31.0, de)
+        )
+        val clusters = clusterLocatedHops(hops)
+        assertEquals(2, clusters.size)
+        assertEquals(listOf(12, 13), clusters[1].hops.map { it.index })
+        assertEquals(51.16, clusters[1].latitude, 0.0)
+        assertEquals(10.45, clusters[1].longitude, 0.0)
+    }
+}
