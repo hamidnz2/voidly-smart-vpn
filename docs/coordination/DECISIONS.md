@@ -6,3 +6,10 @@
 - Cancellation closes sockets/workers; UI owns cancellation display if flow cannot emit terminal state.
 - No fabricated hops, RTT or coordinates. GeoIP approximate. Remote trace separate and consent-based.
 - Cue owns canonical docs/TRACEROUTE_API.md on its branch; coordinate changes via issue before implementation. Preserve minSdk 24.
+
+## Owner-approved integration decisions (2026-12-18)
+- GeoIP: optional on-demand offline DB-IP City Lite download; verify license, attribution, integrity, version, size and source before distribution. No automatic upload of hop IPs; unknown locations remain unknown. Do not bundle the 48 MB database by default.
+- Muse: use public-domain Natural Earth land polygons with provenance; omit TeleGeography cable layers. Preserve globe and page transition animations, respecting reduced motion and performance.
+- Integration: dedicated top-level Traceroute page; use Cue's canonical TraceRequest/TraceMeasurement and engine contract, remove duplicate UI model definitions at integration. Keep debug fake engine out of release. ChatGPT owns navigation and engine wiring; coordinate overlapping TraceGlobe/TraceModels changes.
+- Cue: implement fail-closed VPN ownership and Lockdown safeguards, reject DIRECT with active VPN on API 24–28 when ownership/Lockdown cannot be verified. Hybrid DNS: API 24–28 bounded network-specific getAllByName worker, API 29+ network-bound DnsResolver with CancellationSignal; IP literals skip DNS; 5-second timeout; discard late results and revalidate session/network before socket/probe. No fallback. Document legacy physical cancellation limitation. UI sets CANCELLED before cancelling collector.
+- Keep PRs draft, verify CI and real-device traceroute/security before release, no merge without separate owner approval.
