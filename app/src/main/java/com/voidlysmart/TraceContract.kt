@@ -3,30 +3,32 @@ package com.voidlysmart
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Official traceroute engine contract agreed by Cue and ChatGPT.
- *
- * The UI depends only on this contract. The network engine itself is owned by
- * Cue and wired in by the integrator; nothing in the UI invents hops,
- * coordinates or routes.
+ * UI-side copy of the canonical traceroute contract owned by Cue
+ * (docs/TRACEROUTE_API.md on feature/cue-trace-engine). DIRECT and VPN
+ * destinations are chosen by the engine (selected endpoint / 1.1.1.1), so a
+ * local request carries no arbitrary target. At integration this file is
+ * removed in favour of Cue's TraceModels.kt definitions; the shapes here
+ * match the canonical ones so UI code does not change.
  */
+enum class TraceAddressFamily { ANY, IPV4, IPV6 }
+
 data class TraceRequest(
     val mode: TraceMode,
-    val target: String,
     val maxHops: Int = 30,
-    val timeoutPerHopMs: Long = 1500
+    val timeoutPerHopMillis: Int = 1_200,
+    val addressFamily: TraceAddressFamily = TraceAddressFamily.ANY
 ) {
     init {
-        require(target.isNotBlank()) { "Trace target must not be blank" }
-        require(maxHops in 1..64) { "maxHops must be in 1..64" }
-        require(timeoutPerHopMs in 100..10_000) { "timeoutPerHopMs must be in 100..10000" }
+        require(maxHops in 1..40) { "maxHops must be in 1..40" }
+        require(timeoutPerHopMillis in 100..5_000) {
+            "timeoutPerHopMillis must be in 100..5000"
+        }
     }
 }
 
-interface LocalTracerouteEngine {
-    /**
-     * Every emission is a complete snapshot of the hops collected so far,
-     * never only the latest hop. Cancelling collection must stop the
-     * measurement.
-     */
-    fun trace(request: TraceRequest): Flow<TraceMeasurement>
-}
+/**
+ * The UI depends only on this function shape; the integrator passes Cue's
+ * engine method reference. Every emission is a complete snapshot of the hops
+ * collected so far, and cancelling collection stops the measurement.
+ */
+typealias TraceEngine = (TraceRequest) -> Flow<TraceMeasurement>

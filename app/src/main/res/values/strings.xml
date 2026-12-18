@@ -189,4 +189,6 @@
     <string name="trace_globe_desc">Traceroute globe</string>
     <string name="trace_drag_hint">Drag the globe to rotate. Dashed segments span hops with unknown location.</string>
     <string name="trace_origin">from %1$s</string>
+    <string name="trace_direct_note">Direct mode runs outside the VPN tunnel, on your physical network, toward the selected server endpoint.</string>
+    <string name="trace_vpn_note">VPN mode measures inside the tunnel toward 1.1.1.1.</string>
 </resources>

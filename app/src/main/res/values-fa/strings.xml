@@ -189,4 +189,6 @@
     <string name="trace_globe_desc">کره ردیابی مسیر</string>
     <string name="trace_drag_hint">برای چرخاندن کره را بکشید. بخش‌های خط‌چین از Hopهای با موقعیت نامشخص می‌گذرند.</string>
     <string name="trace_origin">از %1$s</string>
+    <string name="trace_direct_note">حالت مستقیم خارج از تونل VPN و روی شبکه فیزیکی شما، به سمت endpoint سرور انتخاب‌شده اجرا می‌شود.</string>
+    <string name="trace_vpn_note">حالت VPN داخل تونل و به سمت 1.1.1.1 اندازه‌گیری می‌کند.</string>
 </resources>

@@ -13,9 +13,20 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
   approved by the owner. UI issue: #1 ([Muse] Traceroute UI).
 - Installed local toolchain: Temurin JDK 21.0.13.1, Android SDK platform 36,
   build-tools 35.0.0, platform-tools, CMake 3.22.1, NDK 27.0.12077973.
-- Implemented the agreed contract verbatim: `TraceRequest` +
-  `LocalTracerouteEngine.trace(): Flow<TraceMeasurement>` with cumulative
-  snapshots (TraceContract.kt).
+- Implemented the contract, then aligned it with Cue's canonical
+  docs/TRACEROUTE_API.md (feature/cue-trace-engine): `TraceRequest(mode,
+  maxHops=30, timeoutPerHopMillis=1200, addressFamily)` with no arbitrary
+  local target (DIRECT = selected endpoint, VPN = 1.1.1.1), cumulative
+  Flow snapshots. UI depends on a `TraceEngine` function type so the
+  integrator passes Cue's engine method; TraceContract.kt holds UI-side
+  copies of the canonical shapes to be removed at integration in favour of
+  Cue's TraceModels.kt. [ChatGPT] please confirm this alignment; the
+  earlier owner brief to Muse had a target-bearing request, superseded by
+  the canonical API + DECISIONS.md.
+- DIRECT mode shows an explicit outside-the-tunnel disclosure in fa/en
+  (owner-approved protect() amendment, DECISIONS.md 2026-12-18); VPN mode
+  states it measures inside the tunnel toward 1.1.1.1. Target input is
+  shown only for REMOTE.
 - TraceScreen + TraceController (TraceUi.kt): target input, DIRECT/VPN/
   REMOTE modes, start/stop/run-again, stop cancels collection, all five
   statuses, hop list with index/IP/RTT/location, distinct no-reply hops,

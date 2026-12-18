@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.flow
  * this sample data can never enter a release build or the real app mode.
  * Addresses are from the documentation range 192.0.2.0/24 (TEST-NET-1).
  */
-class FakeTraceEngine : LocalTracerouteEngine {
-    override fun trace(request: TraceRequest): Flow<TraceMeasurement> = flow {
+class FakeTraceEngine {
+    fun trace(request: TraceRequest): Flow<TraceMeasurement> = flow {
         val sample = listOf(
             TraceHop(0, null, null, TraceLocation("Sample origin", 35.69, 51.42)),
             TraceHop(1, "192.0.2.1", 4.2, TraceLocation("Sample Tehran", 35.72, 51.40)),
@@ -30,7 +30,7 @@ class FakeTraceEngine : LocalTracerouteEngine {
             emit(
                 TraceMeasurement(
                     mode = request.mode,
-                    target = request.target,
+                    target = "Sample target",
                     hops = collected.toList(),
                     status = if (last) TraceStatus.REACHED else TraceStatus.RUNNING
                 )
@@ -42,5 +42,5 @@ class FakeTraceEngine : LocalTracerouteEngine {
 /** Debug-only entry point so the UI can be exercised with sample data. */
 @Composable
 fun TraceDebugScreen() {
-    TraceScreen(engine = FakeTraceEngine())
+    TraceScreen(engine = FakeTraceEngine()::trace)
 }

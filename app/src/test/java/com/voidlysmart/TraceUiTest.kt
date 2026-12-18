@@ -15,29 +15,28 @@ import org.junit.Test
 class TraceUiTest {
 
     @Test fun requestDefaultsAndValidation() {
-        val request = TraceRequest(TraceMode.DIRECT, "192.0.2.1")
+        val request = TraceRequest(TraceMode.DIRECT)
         assertEquals(30, request.maxHops)
-        assertEquals(1500L, request.timeoutPerHopMs)
+        assertEquals(1_200, request.timeoutPerHopMillis)
         try {
-            TraceRequest(TraceMode.DIRECT, " ")
-            fail("blank target must be rejected")
+            TraceRequest(TraceMode.DIRECT, maxHops = 41)
+            fail("maxHops above 40 must be rejected")
         } catch (expected: IllegalArgumentException) {
             // expected
         }
     }
 
     @Test fun snapshotsReplaceAndReach() = runBlocking {
-        val engine = object : LocalTracerouteEngine {
-            override fun trace(request: TraceRequest): Flow<TraceMeasurement> = flow {
+        val engine: TraceEngine = { request -> flow {
                 emit(
                     TraceMeasurement(
-                        request.mode, request.target,
+                        request.mode, "192.0.2.3",
                         listOf(TraceHop(1, "192.0.2.1", 5.0))
                     )
                 )
                 emit(
                     TraceMeasurement(
-                        request.mode, request.target,
+                        request.mode, "192.0.2.3",
                         listOf(
                             TraceHop(1, "192.0.2.1", 5.0),
                             TraceHop(2, null, null),
@@ -50,7 +49,7 @@ class TraceUiTest {
         }
         val controller = TraceController(engine)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        controller.start(scope, TraceRequest(TraceMode.VPN, "192.0.2.3"))
+        controller.start(scope, TraceRequest(TraceMode.VPN))
         repeat(100) {
             if (!controller.running.value) return@repeat
             delay(20)
@@ -63,10 +62,9 @@ class TraceUiTest {
 
     @Test fun stopCancelsCollection() = runBlocking {
         var cancelled = false
-        val engine = object : LocalTracerouteEngine {
-            override fun trace(request: TraceRequest): Flow<TraceMeasurement> = flow {
+        val engine: TraceEngine = { request -> flow {
                 try {
-                    emit(TraceMeasurement(request.mode, request.target))
+                    emit(TraceMeasurement(request.mode, "192.0.2.1"))
                     delay(60_000)
                 } finally {
                     cancelled = true
@@ -75,7 +73,7 @@ class TraceUiTest {
         }
         val controller = TraceController(engine)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        controller.start(scope, TraceRequest(TraceMode.DIRECT, "192.0.2.1"))
+        controller.start(scope, TraceRequest(TraceMode.DIRECT))
         delay(150)
         controller.stop()
         delay(150)
@@ -87,7 +85,7 @@ class TraceUiTest {
     @Test fun missingEngineFailsHonestly() = runBlocking {
         val controller = TraceController(engine = null)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        controller.start(scope, TraceRequest(TraceMode.DIRECT, "192.0.2.1"))
+        controller.start(scope, TraceRequest(TraceMode.DIRECT))
         delay(150)
         assertEquals(TraceStatus.FAILED, controller.measurement.value?.status)
     }

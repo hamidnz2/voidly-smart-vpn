@@ -39,15 +39,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * UI state holder for traceroute. Depends only on [LocalTracerouteEngine]
- * (Cue's engine, wired by the integrator) and, for REMOTE mode, on the
+ * UI state holder for traceroute. Depends only on [TraceEngine]
+ * (Cue's engine method, wired by the integrator) and, for REMOTE mode, on the
  * existing opt-in [RemoteTraceroute] client. Every engine emission is a
  * complete snapshot and replaces the previous one. [locate] may enrich hops
  * that have no location yet (for example from an offline GeoIP index); when
  * it returns null the hop simply has no known location and is not plotted.
  */
 class TraceController(
-    private val engine: LocalTracerouteEngine?,
+    private val engine: TraceEngine?,
     private val remoteMeasure: suspend (city: String, target: String, consent: Boolean) ->
         TraceMeasurement = { city, target, consent ->
         RemoteTraceroute().measure(city, target, consent)
@@ -65,24 +65,25 @@ class TraceController(
     fun start(
         scope: CoroutineScope,
         request: TraceRequest,
+        remoteTarget: String = "",
         remoteCity: String = "",
         remoteConsent: Boolean = false
     ) {
         job?.cancel()
-        _measurement.value = TraceMeasurement(request.mode, request.target)
+        _measurement.value = TraceMeasurement(request.mode, remoteTarget)
         _running.value = true
         job = scope.launch {
             try {
                 if (request.mode == TraceMode.REMOTE) {
                     _measurement.value = enrich(
-                        remoteMeasure(remoteCity, request.target, remoteConsent)
+                        remoteMeasure(remoteCity, remoteTarget, remoteConsent)
                     )
                 } else if (engine == null) {
                     _measurement.value = TraceMeasurement(
-                        request.mode, request.target, status = TraceStatus.FAILED
+                        request.mode, remoteTarget, status = TraceStatus.FAILED
                     )
                 } else {
-                    engine.trace(request).collect { snapshot ->
+                    engine(request).collect { snapshot ->
                         _measurement.value = enrich(snapshot)
                     }
                 }
@@ -91,7 +92,7 @@ class TraceController(
                 throw e
             } catch (e: Exception) {
                 _measurement.value = _measurement.value?.copy(status = TraceStatus.FAILED)
-                    ?: TraceMeasurement(request.mode, request.target, status = TraceStatus.FAILED)
+                    ?: TraceMeasurement(request.mode, remoteTarget, status = TraceStatus.FAILED)
             } finally {
                 _running.value = false
             }
@@ -124,7 +125,7 @@ class TraceController(
 
 @Composable
 fun TraceScreen(
-    engine: LocalTracerouteEngine?,
+    engine: TraceEngine?,
     modifier: Modifier = Modifier,
     locate: (String) -> TraceLocation? = { null }
 ) {
@@ -140,14 +141,15 @@ fun TraceScreen(
     var targetError by remember { mutableStateOf(false) }
 
     fun start() {
-        if (target.isBlank()) {
+        if (mode == TraceMode.REMOTE && target.isBlank()) {
             targetError = true
             return
         }
         targetError = false
         controller.start(
             scope,
-            TraceRequest(mode = mode, target = target.trim()),
+            TraceRequest(mode = mode),
+            remoteTarget = target.trim(),
             remoteCity = remoteCity.trim(),
             remoteConsent = remoteConsent
         )
@@ -162,7 +164,21 @@ fun TraceScreen(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold
         )
-        OutlinedTextField(
+        if (mode == TraceMode.DIRECT) {
+            Text(
+                stringResource(R.string.trace_direct_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        if (mode == TraceMode.VPN) {
+            Text(
+                stringResource(R.string.trace_vpn_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (mode == TraceMode.REMOTE) OutlinedTextField(
             value = target,
             onValueChange = { target = it; targetError = false },
             label = { Text(stringResource(R.string.trace_target)) },
