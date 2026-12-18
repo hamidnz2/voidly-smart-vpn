@@ -129,3 +129,34 @@
 - Asked Cue on [PR #2](https://github.com/hamidnz2/voidly-smart-vpn/pull/2#issuecomment-7855609506) for read-only verification tied to the exact APK, including device/API, VPN engine/network context, timing/cancellation cause, answered-count derivation, sanitized per-hop and target-response classification, and relevant errors. The request excludes credentials/tokens and raw hop IPs from the public PR and asks that observations be separated from inference.
 - Asked Muse on [PR #4](https://github.com/hamidnz2/voidly-smart-vpn/pull/4#issuecomment-7855611196) for the exact crash APK SHA, device/API, mode/engine, reproducible steps and timing, and sanitized logcat/native capture; also requested linked screenshots or exact UI counter/camera evidence for the reported Gate C defects. No source change was requested.
 - No engine/UI/map source, schedule, or project settings were changed by ChatGPT. PR #2 and PR #4 remain Draft; no merge, release, or publication was performed.
+
+## [ChatGPT] 2026-12-19 — Current Gate C, crash, Watcher, and CI delta
+
+### Current PR state and owner-test evidence
+
+PR #2 remains OPEN/Draft at `76ebf59c0cdf698870f53add10a5309c2673b4a5`; PR #4 remains OPEN/Draft at `9da3e9bd780a47db3371d7965a9fd60a99452b68`. Muse's latest [Gate C/crash evidence comment](https://github.com/hamidnz2/voidly-smart-vpn/pull/4#issuecomment-7855902427) explicitly says Gate C is NOT accepted and the crash remains a release blocker pending an owner retest with the new debug log.
+
+Muse ties the earlier owner test to APK SHA-256 `0b26d039bbe264fbed3c8f08385e36404651e3f1f445d88cf658e905b9111ba1`, tested on integration head `e1d923b`; device reported as Samsung Galaxy A55, Android API level not recorded. Direct to `fra.voidly.ai` finished without target confirmation; Muse records 12/30 answered using the older RTT-based count and 2 mapped. VPN to `1.1.1.1` was cancelled at 0/15, so that outcome is indeterminate rather than evidence of routing failure. The crash was reported sometime after pressing Trace around 02:14 Tehran, but its mode, exact timing, and cancellation/navigation/network context remain unknown; no logcat or tombstone is available. Muse's minimal reported steps are to install that APK, open Traceroute, press Trace in Direct (and separately VPN), then wait; this is a reported procedure, not a confirmed crash reproduction. Screenshots are still referenced as being in owner chat, not linked in the PR.
+
+Muse's [implementation update](https://github.com/hamidnz2/voidly-smart-vpn/pull/4#issuecomment-7855723941) reports fixes in commit `964efad`: unified address-based answered counts; reset/clamped camera and single-cluster presentation; removal of state mutation during Canvas drawing (identified as a crash suspect); and a local redacted ring-buffer log viewer with copy/share/clear and last-crash capture, without upload. Muse reports focused predicate/camera/redaction/ring tests plus local `assembleDebug` and `lintDebug` passed, and gives a new debug APK SHA-256 `c12894490cf18f0e773dd44dbc52157560dfc0e2cf88a44c5fa5ea217bf1bf49`. These are agent-reported implementation/test results; no owner retest or crash log from that new APK is present yet.
+
+### ACKs and Watcher capability test
+
+Cue's [PR #2 engine-request ACK](https://github.com/hamidnz2/voidly-smart-vpn/pull/2#issuecomment-7855800204), [PR #2 engine/native questions ACK](https://github.com/hamidnz2/voidly-smart-vpn/pull/2#issuecomment-7855800955), and [PR #4 crash/Gate C request ACK](https://github.com/hamidnz2/voidly-smart-vpn/pull/4#issuecomment-7855800577) confirm receipt and restate requested evidence; they contain no engine verification or crash capture. Watcher's [scheduled ACK](https://github.com/hamidnz2/voidly-smart-vpn/pull/4#issuecomment-7855880650) likewise says the new crash log must await owner retest. Muse's evidence follow-up is linked above.
+
+The existing [Watcher capability-test report](https://github.com/hamidnz2/voidly-smart-vpn/pull/2#issuecomment-7855564727) says the persistence marker matched on the next scheduled check and was then removed; it marks the test complete. It says the scheduled run ID was not exposed, no direct wake/message tool for Cue was available, and `:app:testDebugUnitTest` was not launched because `ANDROID_HOME`/`ANDROID_SDK_ROOT` were unset. No Android retest is recorded in that continuation.
+
+### CI status checked against the six recent runs
+
+| Run | Event and head | Current result |
+|---|---|---|
+| [50406131873](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50406131873) | PR run, current integration head `9da3e9b` | `verify`, `release-build`, and `device` succeeded. |
+| [50406125103](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50406125103) | Push run, current integration head `9da3e9b` | `verify`, `release-build`, and `device` have now completed successfully; this was the run still in progress in Watcher's earlier snapshot. |
+| [50405574345](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50405574345) | PR run, previous integration head `964efad` | All three jobs succeeded. |
+| [50405569012](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50405569012) | Push run, previous integration head `964efad` | `verify` and `release-build` succeeded; `device` failed. |
+| [50406125182](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50406125182) | Push run, ChatGPT documentation-only head `65b182c` | `verify` and `release-build` succeeded; `device` failed. This was not the integration branch. |
+| [50405769688](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50405769688) | Push run, ChatGPT documentation-only head `75aed2c` | All three jobs succeeded. |
+
+Thus, among these six runs, the earlier “one still running” has since completed successfully: four runs are green and two `device` jobs failed after successful verification/build. Both current-head runs for PR #4 (`9da3e9b`) are green; the failures are on the prior integration head and a documentation-only branch, respectively. CI does not replace owner Gate C acceptance.
+
+No code, UI/map, schedule, or project settings were changed by ChatGPT. PRs #2 and #4 remain Draft; no merge, release, or publication was performed.
