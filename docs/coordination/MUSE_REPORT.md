@@ -208,3 +208,11 @@ TeleGeography cable layers CC BY-NC-SA 3.0 non-commercial — not bundled.
 - Local assembleDebug+lintDebug BUILD SUCCESSFUL (6m49s).
 - CI PR run 50387678700 and push run 50387670347 on 29c4947: verify + release-build + device all success. Prior flaky CoreTest.engineSelectionAndReport failure (50384698476 vs pass 50384687878) did not repeat.
 - CI debug APK SHA-256 0362fa25941d281816c403d7b168fba1b10a59495fa58fae93b104d7c4da5dcb; libvoidlytrace.so present all ABIs. Owner device test (DIRECT/VPN/REMOTE, IPv6) still required; CI is not acceptance. No merge/tag/release.
+
+## Pinned Cue engine f714f8e + Remote cumulative Flow (2026-12-19)
+- Owner approved proceeding 2026-12-19 01:31 Tehran. Cue engine `f714f8e0434041157931612c0f2a25f100e25444` merged conflict-free, merge commit `e03a564`. Watcher ACK 7853684367 (no duplicate).
+- Remote UI wired from terminal `measure()` to collecting cumulative `RemoteTraceroute.trace()` snapshots; `#ID` target routes to GET-only `replay()` without fresh-probe consent; fresh probe still consent-gated. Blank target still requires explicit target: no verified VPN exit IPv4 source in UI layer yet (blocker for blank-target parity).
+- UI test aligned to Windows timing default via `TraceRequestPolicy.DEFAULT_TIMEOUT_PER_HOP_MILLIS` (1100ms) after CI caught stale 1200 assertion; commits `0c6245a`, `7dc6334`.
+- Local assembleDebug+lintDebug BUILD SUCCESSFUL (5m10s). CI PR run 50399151117 head 7dc6334: verify+release-build+device success.
+- APK SHA-256 `0b26d039bbe264fbed3c8f08385e36404651e3f1f445d88cf658e905b9111ba1` (matches SHA256SUMS.txt, libvoidlytrace.so all ABIs).
+- No merge to main/tag/release; Gate C owner device test pending (Direct/VPN/Remote incl. replay #ID).
