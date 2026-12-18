@@ -88,7 +88,7 @@ Java_com_voidlysmart_TraceNative_sendProbe(JNIEnv *env, jclass clazz, jint fd, j
     (void) clazz;
     jsize length = (*env)->GetArrayLength(env, address);
     int family = family_for_length(length);
-    if (family == AF_UNSPEC || ttl < 1 || ttl > 40 || destination_port < 1 || destination_port > 65535) {
+    if (family == AF_UNSPEC || ttl < 1 || ttl > 30 || destination_port < 1 || destination_port > 65535) {
         throw_io(env, "Invalid traceroute probe");
         return;
     }
@@ -219,6 +219,7 @@ Java_com_voidlysmart_TraceNative_awaitReply(JNIEnv *env, jclass clazz, jint fd, 
         if (extended->ee_origin != expected_origin || offender == NULL || offender->sa_family != family) continue;
 
         const uint8_t *source_bytes;
+        /* Kotlin header: kind (0 TTL-exceeded, 1 destination, 2 terminal ICMP), address length, bytes. */
         uint8_t response[18];
         response[0] = 0;
         response[1] = family == AF_INET ? 4 : 16;
@@ -228,6 +229,8 @@ Java_com_voidlysmart_TraceNative_awaitReply(JNIEnv *env, jclass clazz, jint fd, 
             memcpy(response + 2, source_bytes, 4);
             if (extended->ee_type == 3 && extended->ee_code == 3 && memcmp(source_bytes, target, 4) == 0)
                 response[0] = 1;
+            else if (!(extended->ee_type == 11 && extended->ee_code == 0))
+                response[0] = 2;
             jbyteArray result = (*env)->NewByteArray(env, 6);
             if (result != NULL) (*env)->SetByteArrayRegion(env, result, 0, 6, (const jbyte *) response);
             return result;
@@ -238,6 +241,8 @@ Java_com_voidlysmart_TraceNative_awaitReply(JNIEnv *env, jclass clazz, jint fd, 
         memcpy(response + 2, source_bytes, 16);
         if (extended->ee_type == 1 && extended->ee_code == 4 && memcmp(source_bytes, target, 16) == 0)
             response[0] = 1;
+        else if (!(extended->ee_type == 3 && extended->ee_code == 0))
+            response[0] = 2;
         jbyteArray result = (*env)->NewByteArray(env, 18);
         if (result != NULL) (*env)->SetByteArrayRegion(env, result, 0, 18, (const jbyte *) response);
         return result;

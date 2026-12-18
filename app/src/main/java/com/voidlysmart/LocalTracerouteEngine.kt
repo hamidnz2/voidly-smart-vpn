@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -55,7 +56,7 @@ class LocalTracerouteEngine(context: Context) {
             log(TraceDiagnosticEvent.FAILED, measurement)
             return@flow
         }
-        if (request.maxHops !in 1..40 || request.timeoutPerHopMillis !in 100..5_000) {
+        if (!TraceRequestPolicy.isValid(request.maxHops, request.timeoutPerHopMillis)) {
             val measurement = failed(mode, "", TraceError.INVALID_OPTIONS)
             emit(measurement)
             log(TraceDiagnosticEvent.FAILED, measurement)
@@ -100,7 +101,9 @@ class LocalTracerouteEngine(context: Context) {
         }
         log(TraceDiagnosticEvent.SNAPSHOT, initial)
         try {
-            val result = runTrace(target, mode, request, hops) { _, engine ->
+            val result = runTrace(
+                target, mode, request, hops, startedAt + MAX_TOTAL_TIMEOUT_MS
+            ) { _, engine ->
                 val snapshot = TraceMeasurement(mode, target, hops.toList(), TraceStatus.RUNNING,
                     tunnelEngine = engine)
                 emit(snapshot)
@@ -160,8 +163,11 @@ class LocalTracerouteEngine(context: Context) {
         mode: TraceMode,
         request: TraceRequest,
         hops: MutableList<TraceHop>,
+        totalDeadlineElapsedMillis: Long,
         onHop: suspend (TraceHop, TraceTunnelEngine?) -> Unit
     ): TraceMeasurement {
+        if (SystemClock.elapsedRealtime() >= totalDeadlineElapsedMillis)
+            return failed(mode, host, TraceError.TIMEOUT, hops)
         val selection = chooseNetwork(mode)
         val changeGate = TraceNetworkChangeGate()
         val networkChanged = CompletableDeferred<Unit>()
@@ -235,14 +241,11 @@ class LocalTracerouteEngine(context: Context) {
                     throw TraceFailure(TraceError.SOCKET_UNAVAILABLE)
             }
 
-            val totalBudget = (request.maxHops.toLong() * (request.timeoutPerHopMillis + 150L))
-                .coerceAtMost(MAX_TOTAL_TIMEOUT_MS)
-            val totalDeadline = SystemClock.elapsedRealtime() + totalBudget
             for (ttl in 1..request.maxHops) {
                 currentCoroutineContext().ensureActive()
                 if (changeGate.isChanged() || !selectionIsValid(selection, mode, targetAddress))
                     throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
-                if (SystemClock.elapsedRealtime() >= totalDeadline)
+                if (SystemClock.elapsedRealtime() >= totalDeadlineElapsedMillis)
                     return failed(mode, host, TraceError.TIMEOUT, hops, selection.engine)
 
                 val destinationPort = FIRST_DESTINATION_PORT + ttl
@@ -280,7 +283,7 @@ class LocalTracerouteEngine(context: Context) {
                         throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
                 }
 
-                val hopDeadline = minOf(totalDeadline,
+                val hopDeadline = minOf(totalDeadlineElapsedMillis,
                     SystemClock.elapsedRealtime() + request.timeoutPerHopMillis)
                 var response: ByteArray? = null
                 while (response == null) {
@@ -298,22 +301,33 @@ class LocalTracerouteEngine(context: Context) {
                 }
 
                 if (response == null) {
-                    val hop = TraceHop(ttl, null, null)
+                    val hop = TraceHop(ttl, null, null,
+                        observedAtEpochMillis = System.currentTimeMillis())
                     hops += hop
                     onHop(hop, selection.engine)
-                    if (SystemClock.elapsedRealtime() >= totalDeadline)
+                    if (SystemClock.elapsedRealtime() >= totalDeadlineElapsedMillis)
                         return failed(mode, host, TraceError.TIMEOUT, hops, selection.engine)
+                    if (ttl < request.maxHops) {
+                        val elapsedMillis = (SystemClock.elapsedRealtimeNanos() - sentAt)
+                            .coerceAtLeast(0L) / 1_000_000L
+                        delay(TraceTimingPolicy.delayBeforeNextProbe(elapsedMillis))
+                    }
                     continue
                 }
 
                 val parsed = parseReply(response)
-                val rtt = (SystemClock.elapsedRealtimeNanos() - sentAt).coerceAtLeast(0L) / 1_000_000.0
-                val hop = TraceHop(ttl, parsed.address.hostAddress, rtt)
+                val elapsedNanos = (SystemClock.elapsedRealtimeNanos() - sentAt).coerceAtLeast(0L)
+                val rtt = elapsedNanos / 1_000_000.0
+                val hop = TraceHop(ttl, parsed.address.hostAddress, rtt,
+                    observedAtEpochMillis = System.currentTimeMillis())
                 hops += hop
                 onHop(hop, selection.engine)
-                if (parsed.reached)
-                    return TraceMeasurement(mode, host, hops.toList(), TraceStatus.REACHED,
+                parsed.terminalStatus?.let { status ->
+                    return TraceMeasurement(mode, host, hops.toList(), status,
                         tunnelEngine = selection.engine)
+                }
+                if (ttl < request.maxHops)
+                    delay(TraceTimingPolicy.delayBeforeNextProbe(elapsedNanos / 1_000_000L))
             }
             return TraceMeasurement(mode, host, hops.toList(), TraceStatus.UNCONFIRMED,
                 tunnelEngine = selection.engine)
@@ -554,7 +568,7 @@ class LocalTracerouteEngine(context: Context) {
         private const val VPN_TARGET = "1.1.1.1"
         private const val FIRST_DESTINATION_PORT = 33_434
         private const val MAX_NATIVE_WAIT_MS = 100
-        private const val MAX_TOTAL_TIMEOUT_MS = 120_000L
+        private const val MAX_TOTAL_TIMEOUT_MS = 45_000L
         private const val ROUTE_UNICAST = 1
         private const val IPV4_BYTES = 4
         private const val IPV6_BYTES = 16
