@@ -117,3 +117,16 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
   have no coordinates and are list-only, by design.
 - Should TraceScreen be a top-level page or a section inside an existing
   page? (Integration choice for ChatGPT/owner.)
+
+### Latest APK record (coordinator request, 2026-12-18)
+- Head commit: 5c76d8a (feature/muse-trace-ui)
+- CI run ID: 50335289141 — verify job success (unit tests, lint, debug +
+  androidTest APKs); release-build success; device job was still running
+  when the artifact was fetched. Earlier full run 50334269032 on 0941774
+  passed verify + release-build + device.
+- Artifact: Voidly-Smart-VPN-debug.apk (65 MB)
+- SHA-256: 420e0751ce633fc3396727400da64abc71ac9d816f432512e2b6f2391d3522cd
+  (matches the run's SHA256SUMS.txt, recomputed locally after download)
+- DIRECT outside-tunnel disclosure is shown in the UI (fa/en); protect()
+  itself is engine-side (Cue) and not used by UI code. PR #3 remains draft;
+  no merge.
