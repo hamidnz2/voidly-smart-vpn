@@ -34,17 +34,38 @@ class LocalTracerouteEngine(context: Context) {
 
     fun trace(request: TraceRequest): Flow<TraceMeasurement> = flow {
         val mode = request.mode
+        val startedAt = SystemClock.elapsedRealtime()
+        fun log(
+            event: TraceDiagnosticEvent,
+            measurement: TraceMeasurement? = null,
+            status: TraceStatus? = null,
+            error: TraceError? = null,
+            hops: List<TraceHop> = emptyList()
+        ) {
+            TraceDiagnostics.log(
+                event, mode, measurement?.status ?: status, measurement?.error ?: error,
+                measurement?.hops ?: hops,
+                (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+            )
+        }
+        log(TraceDiagnosticEvent.RUN_START, status = TraceStatus.RUNNING)
         if (mode == TraceMode.REMOTE) {
-            emit(failed(mode, "", TraceError.INVALID_MODE))
+            val measurement = failed(mode, "", TraceError.INVALID_MODE)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
             return@flow
         }
         if (request.maxHops !in 1..40 || request.timeoutPerHopMillis !in 100..5_000) {
-            emit(failed(mode, "", TraceError.INVALID_OPTIONS))
+            val measurement = failed(mode, "", TraceError.INVALID_OPTIONS)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
             return@flow
         }
         if (mode == TraceMode.VPN && request.addressFamily == TraceAddressFamily.IPV6) {
             // The approved VPN destination is the IPv4 literal 1.1.1.1.
-            emit(failed(mode, VPN_TARGET, TraceError.INVALID_OPTIONS))
+            val measurement = failed(mode, VPN_TARGET, TraceError.INVALID_OPTIONS)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
             return@flow
         }
 
@@ -55,37 +76,67 @@ class LocalTracerouteEngine(context: Context) {
                 TraceMode.REMOTE -> error("REMOTE handled above")
             }
         } catch (cancelled: CancellationException) {
+            log(TraceDiagnosticEvent.CANCELLED, status = TraceStatus.CANCELLED)
             throw cancelled
         } catch (failure: TraceFailure) {
-            emit(failed(mode, "", failure.reason, engine = failure.engine))
+            val measurement = failed(mode, "", failure.reason, engine = failure.engine)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
             return@flow
         } catch (_: Exception) {
-            emit(failed(mode, "", TraceError.NO_SERVER))
+            val measurement = failed(mode, "", TraceError.NO_SERVER)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
             return@flow
         }
 
-        emit(TraceMeasurement(mode, target, status = TraceStatus.RUNNING))
         val hops = mutableListOf<TraceHop>()
+        val initial = TraceMeasurement(mode, target, status = TraceStatus.RUNNING)
         try {
-            emit(runTrace(target, mode, request, hops) { _, engine ->
-                emit(TraceMeasurement(mode, target, hops.toList(), TraceStatus.RUNNING,
-                    tunnelEngine = engine))
-            })
+            emit(initial)
+        } catch (cancelled: CancellationException) {
+            log(TraceDiagnosticEvent.CANCELLED, status = TraceStatus.CANCELLED, hops = hops)
+            throw cancelled
+        }
+        log(TraceDiagnosticEvent.SNAPSHOT, initial)
+        try {
+            val result = runTrace(target, mode, request, hops) { _, engine ->
+                val snapshot = TraceMeasurement(mode, target, hops.toList(), TraceStatus.RUNNING,
+                    tunnelEngine = engine)
+                emit(snapshot)
+                log(TraceDiagnosticEvent.SNAPSHOT, snapshot)
+            }
+            emit(result)
+            log(if (result.status == TraceStatus.FAILED) TraceDiagnosticEvent.FAILED
+                else TraceDiagnosticEvent.COMPLETED, result)
         } catch (cancelled: CancellationException) {
             // runTrace's finally block closes the fd and unregisters the network callback.
+            log(TraceDiagnosticEvent.CANCELLED, status = TraceStatus.CANCELLED, hops = hops)
             throw cancelled
         } catch (failure: TraceFailure) {
-            emit(failed(mode, target, failure.reason, hops, failure.engine))
+            val measurement = failed(mode, target, failure.reason, hops, failure.engine)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
         } catch (_: UnknownHostException) {
-            emit(failed(mode, target, TraceError.DNS_FAILURE, hops))
+            val measurement = failed(mode, target, TraceError.DNS_FAILURE, hops)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
         } catch (_: IOException) {
-            emit(failed(mode, target, TraceError.NETWORK_ERROR, hops))
+            val measurement = failed(mode, target, TraceError.NETWORK_ERROR, hops)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
         } catch (_: LinkageError) {
-            emit(failed(mode, target, TraceError.SOCKET_UNAVAILABLE, hops))
+            val measurement = failed(mode, target, TraceError.SOCKET_UNAVAILABLE, hops)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
         } catch (_: SecurityException) {
-            emit(failed(mode, target, TraceError.SOCKET_UNAVAILABLE, hops))
+            val measurement = failed(mode, target, TraceError.SOCKET_UNAVAILABLE, hops)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
         } catch (_: RuntimeException) {
-            emit(failed(mode, target, TraceError.NETWORK_ERROR, hops))
+            val measurement = failed(mode, target, TraceError.NETWORK_ERROR, hops)
+            emit(measurement)
+            log(TraceDiagnosticEvent.FAILED, measurement)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -472,14 +523,10 @@ class LocalTracerouteEngine(context: Context) {
         )
     }
 
-    private fun parseReply(bytes: ByteArray): ParsedReply {
-        if (bytes.size !in setOf(6, 18) || bytes[0].toInt() !in 0..1 ||
-            (bytes.size == 6 && bytes[1].toInt() != IPV4_BYTES) ||
-            (bytes.size == 18 && bytes[1].toInt() != IPV6_BYTES))
-            throw TraceFailure(TraceError.NETWORK_ERROR)
-        val address = try { InetAddress.getByAddress(bytes.copyOfRange(2, bytes.size)) }
-        catch (_: Exception) { throw TraceFailure(TraceError.NETWORK_ERROR) }
-        return ParsedReply(address, bytes[0].toInt() == 1)
+    private fun parseReply(bytes: ByteArray): TraceReply = try {
+        TraceReplyParser.decode(bytes)
+    } catch (_: Exception) {
+        throw TraceFailure(TraceError.NETWORK_ERROR)
     }
 
     private fun failed(
@@ -501,7 +548,6 @@ class LocalTracerouteEngine(context: Context) {
         val protectionEngine: TraceTunnelEngine? = null
     )
 
-    private data class ParsedReply(val address: InetAddress, val reached: Boolean)
     private class TraceFailure(val reason: TraceError, val engine: TraceTunnelEngine? = null) : Exception()
 
     companion object {

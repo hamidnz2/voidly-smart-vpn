@@ -221,7 +221,7 @@ Java_com_voidlysmart_TraceNative_awaitReply(JNIEnv *env, jclass clazz, jint fd, 
         const uint8_t *source_bytes;
         uint8_t response[18];
         response[0] = 0;
-        response[1] = family == AF_INET ? 4 : 6;
+        response[1] = family == AF_INET ? 4 : 16;
         if (family == AF_INET) {
             const struct sockaddr_in *source = (const struct sockaddr_in *) offender;
             source_bytes = (const uint8_t *) &source->sin_addr;
