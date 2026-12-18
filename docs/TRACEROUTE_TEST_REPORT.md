@@ -4,14 +4,16 @@
 
 | مورد | نتیجه |
 |---|---|
-| `assembleDebug` | موفق |
-| `testDebugUnitTest` | موفق؛ ۵۳ تست، ۰ شکست، ۰ خطا، ۰ مورد ردشده |
-| `lintDebug` | موفق؛ ۰ خطا و ۲۳ هشدار در کل پروژه |
+| CI verify — run `50339959522`, commit `223d2ad894f1143e5f2f651d95b82dc0a63acefc` | موفق؛ build، تست واحد، lint و بررسی APK |
+| Release builds در همان run | موفق |
+| Emulator integration در همان run | ناموفق؛ `DeviceTest` در `libam-go.so` با signal 11 crash کرد |
+| CI push run `50339949247` | ناموفق؛ نصب NDK با `Archive is not a ZIP archive` متوقف شد |
+| Focused standalone suite | موفق؛ ۱۳ تست از ۱۳ تست |
+| Full Gradle run در Sandbox | پیش از compile متوقف شد؛ Android SDK / `ANDROID_HOME` / `sdk.dir` در دسترس نیست |
 | `TraceRoutePolicyTest` | ۴ تست موفق برای مسیر IPv4/IPv6 و Hop بی‌پاسخ |
 | کامپایل native | موفق برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` |
 
-۲۳ هشدار lint در فایل‌ها و پیشنهادهای وابستگیِ ازپیش‌موجود پروژه هستند؛ هیچ هشدار lint از فایل‌های تازهٔ موتور Traceroute گزارش نشد. نسخهٔ Gradle، AGP، Kotlin یا وابستگی‌های برنامه برای رفع هشدارها تغییر داده نشدند.
-نتایج محلی بالا از اجرای متخصص Android است؛ در محیط بررسی Cue، Android SDK 36، Build Tools و NDK/CMake موجود نیستند و امکان تکرار مستقل build در همان محیط فراهم نبود. GitHub Actions `Android`، run `50328893476`، روی commit `41a5428f9b9e0e2d28c8ee7f8d5c86d43b79370f` موفق شد: verify/build/tests/lint، release/ABI buildها و Android integration job همگی سبز بودند.
+Standalone suite با Kotlin 2.0.21، Android API 34 و coroutines 1.10.2 اجرا شد؛ برای وابستگی‌های اپ از stub استفاده کرد و `TunnelService.kt` را کامپایل نکرد. بنابراین این نتیجه build کامل سرویس Android محسوب نمی‌شود. CI verify و release روی commit بالا موفق بودند، اما emulator integration موفق نشد. اجرای جداگانهٔ push به‌علت خطای آرشیو NDK هم verify را کامل نکرد.
 
 ## محیط ساخت
 
@@ -24,11 +26,11 @@
 
 ## APK آزمایشی
 
-فایل تحویلی: `Voidly-Smart-VPN-debug-ci.apk`، خروجی run `50328893476` روی commit `41a5428`
-اندازه: 67,397,557 بایت (حدود 64 MiB)
-SHA-256: `2c7ae1f99f083c54470e5b25d330a0a989f31920d97c9949cefdccae1e6e6080`
+فایل: `Voidly-Smart-VPN-debug.apk`، خروجی verify موفق run `50339959522` برای commit `223d2ad894f1143e5f2f651d95b82dc0a63acefc`
+اندازه: 67,413,941 بایت
+SHA-256: `f0873861f80a3bbf957600757ffc3e1574bf8e3327f7b023b45c7ffaef1970d9`
 
-وجود `libvoidlytrace.so` در هر چهار ABI داخل APK بررسی شد.
+SHA-256 فایل دانلودشده با `SHA256SUMS.txt` همان artifact تطبیق داده شد.
 
 ## بررسی رفتار و ایمنی
 
@@ -49,7 +51,7 @@ SHA-256: `2c7ae1f99f083c54470e5b25d330a0a989f31920d97c9949cefdccae1e6e6080`
 
 ## محدودیت تست دستگاه
 
-هیچ دستگاه یا emulator به این محیط متصل نبود (`adb devices` خالی بود)، بنابراین رهگیری واقعی و رفتار ICMP error-queue روی دستگاه اجرا نشد. امکان دریافت پاسخ ICMP به کرنل اندروید، سازنده، اپراتور، firewall، VPN peer و تنظیمات split-tunnel وابسته است؛ این موارد برای WireGuard و AmneziaWG باید روی دستگاه واقعی آزموده شوند. در صورت پشتیبانی‌نکردن error queue، موتور خطای سوکت یا Hop بی‌پاسخ واقعی گزارش می‌کند و پاسخ ساختگی نمی‌سازد.
+هیچ دستگاه یا emulator به Sandbox محلی متصل نبود (`adb devices` خالی بود)، بنابراین رهگیری واقعی روی دستگاه اجرا نشد. CI emulator integration در run `50339959522` اجرا شد اما `DeviceTest` در `libam-go.so` با signal 11 crash کرد. امکان دریافت پاسخ ICMP به کرنل اندروید، سازنده، اپراتور، firewall، VPN peer و تنظیمات split-tunnel وابسته است؛ این موارد برای WireGuard و AmneziaWG هنوز باید روی دستگاه واقعی آزموده شوند. در صورت پشتیبانی‌نکردن error queue، موتور خطای سوکت یا Hop بی‌پاسخ واقعی گزارش می‌کند و پاسخ ساختگی نمی‌سازد.
 سناریوهای قطع VPN، جابه‌جایی Wi‑Fi/Mobile Data، split-tunnel، لغو وسط انتظار native، IPv4/IPv6 و ادامهٔ سلامت اتصال اصلی VPN از روی کد بازبینی شدند، اما هنوز اجرای end-to-end روی گوشی واقعی ندارند.
 
 ## فایل‌های تغییرکرده
@@ -74,11 +76,11 @@ SHA-256: `2c7ae1f99f083c54470e5b25d330a0a989f31920d97c9949cefdccae1e6e6080`
 
 ## اصلاحات پس از artifact مربوط به CI
 
-این بخش تغییرهای فعلی در working tree را ثبت می‌کند؛ نتایج build و APK بالا همچنان مربوط به commit `41a5428f9b9e0e2d28c8ee7f8d5c86d43b79370f` هستند و شامل تغییرهای زیر نیستند.
+این بخش اصلاحات نهایی روی commit `223d2ad894f1143e5f2f651d95b82dc0a63acefc` را ثبت می‌کند؛ نتایج CI و APK بالا نیز مربوط به همین commit هستند.
 
 - Hybrid DNS اضافه شد: API 29+ از `DnsResolver` محدود به `Network` با `CancellationSignal` استفاده می‌کند؛ API 24–28 از یک worker یگانه با صف صفر استفاده می‌کند. timeout DNS پنج ثانیه است و IP عددی مستقیم وارد مرحلهٔ DNS نمی‌شود.
 - لغو، timeout یا تغییر Network، نتیجهٔ دیررس DNS را کنار می‌گذارد. در API 24–28 لغو worker را interrupt می‌کند و Flow سریع برمی‌گردد، اما خود resolver مسدودکننده ممکن است تا بازگشت طبیعی در پس‌زمینه بماند؛ تست جدید اشغال worker واحد و جلوگیری از انباشت را پوشش می‌دهد.
 - DIRECT هنگام VPN فعال فقط وقتی مجاز است که session خود برنامه متصل و Lockdown خاموش باشد؛ API 30+ علاوه بر آن تطابق مثبت owner UID را می‌خواهد. در API 24–28 bypass مستقیم هنگام VPN فعال fail-closed است. حالت `VPN` نیز اکنون سرویس فعال همان برنامه و Session/موتور منطبق را لازم دارد و در API 30+ owner UID را تطبیق می‌دهد؛ `VPN` همچنان هرگز `protect()` نمی‌کند.
 - پیش از بازکردن socket و هر probe، Network، route، session و سیاست مالکیت دوباره بررسی می‌شوند. هر اجرا یک gate دارد که علامت‌گذاری callback تغییر شبکه، بررسی نهایی Network/route و ارسال probe را سری می‌کند. در `DIRECT` با VPN فعال، ارسال همچنین با قفل lifecycle سرویس از stop/revoke/teardown سری می‌شود. دو تست هم‌زمانی این ترتیب‌ها را می‌سنجند؛ `onRevoke()` و stop فوراً `stopping` و teardown پیش از native close مقدار `tearingDown` را ثبت می‌کنند؛ socket در `finally` بسته می‌شود.
 - مستندات و تست‌ها قرارداد UI را روشن می‌کنند: UI باید state محلی `CANCELLED` را پیش از لغو collector Job تنظیم کند؛ Flow snapshot نهایی `CANCELLED` نمی‌دهد.
-- موتور، helperها و تست‌های متمرکز با Kotlin compiler 2.0.21، Android API 34 و coroutines 1.10.2 کامپایل شدند؛ ۱۳ تست پاس شد، از جمله DNS/cancellation/late answers، bypass و مالکیت VPN، بستن سوکت، و دو تست هم‌زمانی برای تغییر شبکه و stop. harness برای وابستگی‌های اپ از stub موقت استفاده کرد؛ خود `TunnelService.kt` در آن کامپایل نشد، پس این نتیجه تست helper/policy است نه build کامل سرویس Android. اجرای `./gradlew testDebugUnitTest --no-daemon --console=plain` پیش از compile با خطای نبود Android SDK (`ANDROID_HOME` یا `sdk.dir`) متوقف شد؛ full Gradle suite، lint و APK تازه هنوز اعتبارسنجی نشده‌اند. APK موجود و SHA-256 بالای گزارش مربوط به CI قبلی است و این تغییرهای محلی را ندارد.
+- موتور، helperها و تست‌های متمرکز با Kotlin compiler 2.0.21، Android API 34 و coroutines 1.10.2 کامپایل شدند؛ ۱۳ تست پاس شد، از جمله DNS/cancellation/late answers، bypass و مالکیت VPN، بستن سوکت، و دو تست هم‌زمانی برای تغییر شبکه و stop. harness برای وابستگی‌های اپ از stub موقت استفاده کرد؛ خود `TunnelService.kt` در آن کامپایل نشد، پس این نتیجه تست helper/policy است نه build کامل سرویس Android. اجرای کامل Gradle در Sandbox پیش از compile با نبود Android SDK (`ANDROID_HOME` یا `sdk.dir`) متوقف شد. در مقابل، CI verify روی همان commit، build، تست واحد و lint را پاس کرد و release builds هم موفق شدند؛ emulator integration crash کرد و run جداگانهٔ push با خطای آرشیو NDK متوقف شد. APK و SHA-256 بالا از verify موفق همان commit است.

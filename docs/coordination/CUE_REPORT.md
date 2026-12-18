@@ -3,7 +3,7 @@
 تاریخ: 2026-12-18
 شاخه: `feature/cue-trace-engine`
 پایه: `feature/traceroute`، commit `f8c220afbda0d177d2c6dd2561e2857da663a9d9`
-Commit اجرای موتور: `179e7c1cc3eb1837b5131dd22131ca8941feadcd`.
+Commit نهایی پیاده‌سازی موتور: `223d2ad894f1143e5f2f651d95b82dc0a63acefc` (روی شاخه push شده).
 
 ## انجام‌شده
 
@@ -11,13 +11,14 @@ Commit اجرای موتور: `179e7c1cc3eb1837b5131dd22131ca8941feadcd`.
 - کد Windows در شاخهٔ `init` فقط خوانده شد: فایل‌های `GeoTrace.cs`، `RemoteTrace.cs` و `RouteTools.cs`. مقایسهٔ رفتاری در گزارش تست ثبت شده؛ سورس Windows یا دارایی‌هایش کپی نشده‌اند.
 - پچ ۱۱ فایلی متخصص Android با SHA-256 `7e93b46c041f8bb53a43d47e066dfc55a36d4756a905ee9dc7260baa8c524723` دریافت و `git apply --check` روی پایهٔ موردنظر موفق شد؛ کد در commit `179e7c1` روی شاخهٔ Cue ثبت و push شد.
 - قرارداد `Flow<TraceMeasurement>`، ورودی `TraceRequest`، IPv4/IPv6، خطا/وضعیت نهایی، لغو، fail-closed، split-tunnel و مالکیت فایل‌ها در `docs/TRACEROUTE_API.md` مستند شد.
-- APK نهاییِ CI روی head کد `41a5428f9b9e0e2d28c8ee7f8d5c86d43b79370f`، از run `50328893476` است؛ 67,397,557 بایت، SHA-256 `2c7ae1f99f083c54470e5b25d330a0a989f31920d97c9949cefdccae1e6e6080`. فایل تحویلی با همین artifact جایگزین شد.
+- APK دیباگ از verify موفق CI run `50339959522` برای commit `223d2ad894f1143e5f2f651d95b82dc0a63acefc` دریافت شد؛ 67,413,941 بایت، SHA-256 `f0873861f80a3bbf957600757ffc3e1574bf8e3327f7b023b45c7ffaef1970d9`. هش دانلود با `SHA256SUMS.txt` همان artifact تطبیق داده شد.
 
 ## تست و بازبینی
 
-- متخصص Android گزارش کرده است: `assembleDebug` موفق؛ `testDebugUnitTest` موفق با ۵۳ تست؛ `lintDebug` موفق با ۰ خطا و ۲۳ هشدار پروژه؛ native build برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` موفق.
-- این build در محیط متخصص Android اجرا شد؛ در محیط Cue، Android SDK 36، Build Tools و NDK/CMake حاضر نیستند و build مستقل از این clone ممکن نبود. GitHub Actions `Android`، run `50328893476`، روی head `41a5428f9b9e0e2d28c8ee7f8d5c86d43b79370f` موفق شد: verify/build/tests/lint، release/ABI buildها و Android integration job همگی پاس شدند. Actions هشدار نگهداری برای Node.js 20 و `setup-java@v4` داد؛ تست را مسدود نکردند.
-- تست گوشی واقعی، emulator و مسیر ICMP error-queue روی Android انجام نشده است. برای WireGuard/AWG و حالت‌های split-tunnel، IPv4/IPv6، لغو و تغییر Wi‑Fi/Mobile Data هنوز آزمون دستگاه لازم است.
+- CI run `50339959522` روی commit نهایی، build، تست واحد، lint، بررسی امضای APK و release builds را پاس کرد. Android emulator integration در همان run شکست خورد: `DeviceTest` داخل `libam-go.so` با signal 11 crash کرد.
+- CI push run `50339949247` پیش از تکمیل verify شکست خورد؛ نصب NDK خطای `Archive is not a ZIP archive` داد. این خطا نتیجهٔ مستقل run موفق PR را تغییر نمی‌دهد.
+- در Sandbox، اجرای کامل Gradle پیش از compile به‌علت نبود Android SDK (`ANDROID_HOME`/`sdk.dir`) متوقف شد. مجموعهٔ متمرکز standalone با stubهای وابستگی اپ ۱۳ تست از ۱۳ تست را پاس کرد، اما `TunnelService.kt` را کامپایل نکرد.
+- تست واقعی روی گوشی Android و مسیر ICMP error-queue هنوز انجام نشده است. رفتار emulator در CI هم به‌علت crash تأیید نشد؛ برای WireGuard/AWG، split-tunnel، IPv4/IPv6، لغو و تغییر Wi‑Fi/Mobile Data آزمون واقعی دستگاه همچنان لازم است.
 - بازبینی کد و مستندات: route/socket به Network انتخاب‌شده مقید است؛ مسیر VPN از `protect()` استفاده نمی‌کند؛ تغییر Network پیش‌فرض Android، فقدان route و قطع Network انتخاب‌شده در میانهٔ کار خطای `NETWORK_CHANGED` می‌دهد و هیچ مهاجرتی به شبکهٔ دیگر انجام نمی‌شود. این guard در دور نهایی بازبینی به کد اضافه و قرارداد هم‌راستا شد؛ بررسی از روی سورس است، نه آزمون runtime.
 
 ## فایل‌های تغییرکرده
@@ -49,5 +50,5 @@ Commit اجرای موتور: `179e7c1cc3eb1837b5131dd22131ca8941feadcd`.
 تصمیم مالک ثبت شد: Hybrid DNS، timeout پنج‌ثانیه‌ای، حذف DNS برای IP مستقیم، نادیده‌گرفتن پاسخ دیررس پس از لغو/timeout/تغییر شبکه، و حفظ قرارداد قبلی `protect()`/fail-closed. تغییرهای محلی در موتور، تست و `docs/TRACEROUTE_API.md` پیاده‌سازی شدند؛ UI/map متعلق به Muse دست‌نخورده است. `DIRECT` در API 24–28 هنگام VPN فعال fail-closed می‌شود؛ API 29 نیازمند session متصل و Lockdown خاموش است؛ API 30+ تطابق مثبت owner UID را هم الزام می‌کند.
 
 - Hybrid DNS، owner/Lockdown guardها، لغو پاسخ دیررس و gate اتمی برای تغییر شبکه طبق تصمیم مالک پیاده‌سازی شدند. بازبینی مستقل race میان stop/revoke/teardown و DIRECT send را پیدا کرد؛ ارسال با قفل lifecycle سری شد. بازبینی بعدی race callback تغییر شبکه را هم یافت؛ `TraceNetworkChangeGate` اکنون callback invalidation را با validation و probe send سری می‌کند. بازبین deadlock ناشی از قفل‌ها پیدا نکرد؛ تماس‌های شبکه/Lockdown زیر قفل می‌توانند در صورت کندی چارچوب Android، توقف را کمی عقب بیندازند. UI/map متعلق به Muse دست‌نخورده است.
-- ۱۳ تست متمرکز با Kotlin compiler 2.0.21، Android API 34 و coroutines 1.10.2 پاس شدند؛ شامل DNS/cancellation/late answers، bypass و مالکیت VPN، cleanup سوکت و دو تست هم‌زمانی send-vs-stop و send-vs-network-change. harness برای وابستگی‌های اپ از stub استفاده کرد؛ خود `TunnelService.kt` در آن کامپایل نشد. `./gradlew testDebugUnitTest --no-daemon --console=plain` پیش از compile به‌علت نبود Android SDK (`ANDROID_HOME`/`sdk.dir`) متوقف شد؛ full Gradle suite، lint و APK تازه هنوز اعتبارسنجی نشده‌اند.
-- تغییرها هنوز در working tree هستند و پس از push باید CI همین نسخه را بسازد؛ APK و SHA گزارش‌شدهٔ بالا متعلق به head قبلی است. Commit، run ID، نتیجه و fingerprint تازه در این گزارش و کامنت `[Cue]` PR #2 ثبت می‌شوند. PR Draft می‌ماند و هیچ merge انجام نمی‌شود؛ تست واقعی دستگاه همچنان pending است.
+- ۱۳ تست متمرکز با Kotlin compiler 2.0.21، Android API 34 و coroutines 1.10.2 پاس شدند؛ شامل DNS/cancellation/late answers، bypass و مالکیت VPN، cleanup سوکت و دو تست هم‌زمانی send-vs-stop و send-vs-network-change. harness برای وابستگی‌های اپ از stub استفاده کرد؛ خود `TunnelService.kt` در آن کامپایل نشد. اجرای کامل Gradle در Sandbox به‌علت نبود Android SDK (`ANDROID_HOME`/`sdk.dir`) پیش از compile متوقف شد؛ CI روی commit نهایی build، unit tests، lint و release builds را پاس کرد.
+- نتیجهٔ commit، run IDها، مشکلات CI و fingerprint در PR #2 نیز با کامنت `[Cue]` ثبت شده است: https://github.com/hamidnz2/voidly-smart-vpn/pull/2#issuecomment-7847032374 . این commit گزارش‌ها فقط مستندات را به‌روز می‌کند؛ Draft PR #2 باید Draft بماند و هیچ merge انجام نمی‌شود. تست واقعی دستگاه همچنان pending است.
