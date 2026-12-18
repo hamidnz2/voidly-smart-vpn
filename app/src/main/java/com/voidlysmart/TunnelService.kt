@@ -17,6 +17,13 @@ class TunnelService : VpnService() {
     private var latestId = 0
     @Volatile private var stopping = false
     @Volatile private var stopFailed = false
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = this
+    }
+
+    internal fun protectTraceSocket(fd: Int): Boolean = protect(fd)
+
     override fun onRevoke() {
         scope.launch {
             stopping = true
@@ -74,6 +81,7 @@ class TunnelService : VpnService() {
     override fun onDestroy() {
         stopping = true
         scope.cancel()
+        if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
 
@@ -226,7 +234,8 @@ class TunnelService : VpnService() {
                             }
                         }
                         publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000,
-                            speed = meter.sample(stats, elapsed), probe = probe))
+                            speed = meter.sample(stats, elapsed), probe = probe,
+                            tunnelEngine = if (useAwg) TraceTunnelEngine.AMNEZIAWG else TraceTunnelEngine.WIREGUARD))
                         delay(1000)
                     }
                 }
@@ -239,5 +248,8 @@ class TunnelService : VpnService() {
         }
     }
 
-    companion object { const val STOP = "com.voidlysmart.STOP" }
+    companion object {
+        const val STOP = "com.voidlysmart.STOP"
+        @Volatile internal var activeInstance: TunnelService? = null
+    }
 }
