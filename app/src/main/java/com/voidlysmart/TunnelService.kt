@@ -16,10 +16,50 @@ class TunnelService : VpnService() {
     private var lastShow = true
     private var latestId = 0
     @Volatile private var stopping = false
+    @Volatile private var tearingDown = false
     @Volatile private var stopFailed = false
+    override fun onCreate() {
+        super.onCreate()
+        synchronized(traceLifecycleLock) { activeInstance = this }
+    }
+
+    internal fun isTraceServiceActive(): Boolean = synchronized(traceLifecycleLock) {
+        TraceTunnelServicePolicy.canOperate(activeInstance === this, stopping, tearingDown, stopFailed)
+    }
+
+    internal fun protectTraceSocket(fd: Int, expectedEngine: TraceTunnelEngine): Boolean =
+        synchronized(traceLifecycleLock) {
+            val status = Session.current.value
+            status.phase == Phase.Connected && status.tunnelEngine == expectedEngine &&
+                TraceTunnelServicePolicy.protectIfOperational(
+                    activeInstance === this, stopping, tearingDown, stopFailed
+                ) { protect(fd) }
+        }
+
+    internal fun sendDirectTraceProbe(expectedEngine: TraceTunnelEngine, send: () -> Unit): Boolean =
+        TraceTunnelServicePolicy.runIfOperational(traceLifecycleLock, {
+            val status = Session.current.value
+            status.phase == Phase.Connected && status.tunnelEngine == expectedEngine &&
+                TraceTunnelServicePolicy.canOperate(
+                    activeInstance === this, stopping, tearingDown, stopFailed
+                )
+        }, send)
+
+    private fun markStopping() = synchronized(traceLifecycleLock) { stopping = true }
+    private fun markTearingDown() = synchronized(traceLifecycleLock) { tearingDown = true }
+    private fun markTunnelStarted() = synchronized(traceLifecycleLock) {
+        if (activeInstance === this && !stopping && !stopFailed) tearingDown = false
+    }
+    private fun resetTraceLifecycle() = synchronized(traceLifecycleLock) {
+        stopping = false
+        tearingDown = false
+        stopFailed = false
+    }
+    private fun markStopFailed() = synchronized(traceLifecycleLock) { stopFailed = true }
+
     override fun onRevoke() {
+        markStopping()
         scope.launch {
-            stopping = true
             running?.cancel()
             stopSelf()
         }
@@ -28,7 +68,7 @@ class TunnelService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latestId = startId
         if (intent?.action == STOP) {
-            stopping = true
+            markStopping()
             if (running?.isActive == true) {
                 Session.publish(Session.current.value.copy(phase = Phase.Disconnecting))
                 running?.cancel()
@@ -36,8 +76,7 @@ class TunnelService : VpnService() {
             return START_NOT_STICKY
         }
         if (running?.isCompleted == false) return START_NOT_STICKY
-        stopping = false
-        stopFailed = false
+        resetTraceLifecycle()
         Session.clearFault()
         val saved = app.settings.value
         val systemStart = intent?.action == SERVICE_INTERFACE
@@ -72,7 +111,11 @@ class TunnelService : VpnService() {
     }
 
     override fun onDestroy() {
-        stopping = true
+        synchronized(traceLifecycleLock) {
+            stopping = true
+            tearingDown = true
+            if (activeInstance === this) activeInstance = null
+        }
         scope.cancel()
         super.onDestroy()
     }
@@ -194,6 +237,7 @@ class TunnelService : VpnService() {
             if (!permitted()) return Problem.Permission
             val startWall = System.currentTimeMillis()
             engine.start(text)
+            markTunnelStarted()
             Session.note(Stage.WaitHandshake)
             val start = SystemClock.elapsedRealtime()
             val meter = SpeedMeter()
@@ -226,7 +270,8 @@ class TunnelService : VpnService() {
                             }
                         }
                         publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000,
-                            speed = meter.sample(stats, elapsed), probe = probe))
+                            speed = meter.sample(stats, elapsed), probe = probe,
+                            tunnelEngine = if (useAwg) TraceTunnelEngine.AMNEZIAWG else TraceTunnelEngine.WIREGUARD))
                         delay(1000)
                     }
                 }
@@ -235,9 +280,14 @@ class TunnelService : VpnService() {
         catch (e: Exception) { return Session.fault(e) }
         finally {
             pending?.cancel()
-            try { engine.close() } catch (_: Exception) { stopFailed = true; return Problem.Stop }
+            markTearingDown()
+            try { engine.close() } catch (_: Exception) { markStopFailed(); return Problem.Stop }
         }
     }
 
-    companion object { const val STOP = "com.voidlysmart.STOP" }
+    companion object {
+        const val STOP = "com.voidlysmart.STOP"
+        private val traceLifecycleLock = Any()
+        @Volatile internal var activeInstance: TunnelService? = null
+    }
 }
