@@ -187,3 +187,10 @@ TeleGeography cable layers CC BY-NC-SA 3.0 non-commercial — not bundled.
 | Status | "Tracing hop N", answered/total · mapped, source→dest + time tooltip, error reason | Status only, no stats/error/target | Muse | Stats, hop N, error reason, target line |
 | Buttons | Single Trace/Cancel toggle, tabs cancel on switch, Live toggle (VPN) | Start/Stop/Run again, chips disabled while running | Muse | Trace/Cancel toggle + Live; chips cancel-switch parity |
 | Attribution | "Estimated · IP geolocation by DB-IP.com" on map | Approx label in rows only | Muse | Map caption added (country-centroid source named honestly) |
+- Cue matrix 170304b UI rows contributed via PR #2 cross-link. Masking
+  conflict flagged: Windows/matrix mask by default vs owner wanting full
+  IPs visible; full IPs kept until owner/ChatGPT resolves. Remote #ID
+  replay/blank-target UI wiring waits for pinned Cue engine in integration;
+  fresh probe consent unchanged; blank only with real VPN exit IPv4.
+- Follow-up UI: origin violet/endpoint ring/intermediate primary/silent
+  muted, reveal head+trail (reduced-motion snap), tap marker detail card.

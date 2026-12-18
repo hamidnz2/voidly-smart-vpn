@@ -178,6 +178,7 @@ fun TraceScreen(
     // Windows parity: Live repeat for VPN mode (15s countdown between runs).
     var live by remember { mutableStateOf(false) }
     var liveCountdown by remember { mutableStateOf(0) }
+    var selectedHop by remember { mutableStateOf<Int?>(null) }
     val scrollState = rememberScrollState()
 
     fun start() {
@@ -381,8 +382,71 @@ fun TraceScreen(
             TraceGlobe(
                 hops = current.hops,
                 status = current.status,
-                contentDescription = stringResource(R.string.trace_globe_desc)
+                contentDescription = stringResource(R.string.trace_globe_desc),
+                selectedIndex = selectedHop,
+                onSelectHop = { selectedHop = it }
             )
+            // Windows parity: selectable marker detail card.
+            selectedHop?.let { index ->
+                current.hops.firstOrNull { it.index == index }?.let { hop ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "#" + hop.index + "  " +
+                                        (hop.location?.city ?: ""),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                OutlinedButton(onClick = { selectedHop = null }) {
+                                    Text("×")
+                                }
+                            }
+                            CompositionLocalProvider(
+                                LocalLayoutDirection provides LayoutDirection.Ltr
+                            ) {
+                                Text(
+                                    hop.address ?: stringResource(
+                                        if (hop.index == 0) {
+                                            R.string.trace_origin_hop
+                                        } else {
+                                            R.string.probe_silent
+                                        }
+                                    ),
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Text(
+                                (hop.rttMillis?.let {
+                                    stringResource(
+                                        R.string.trace_rtt,
+                                        String.format(Locale.US, "%.1f", it)
+                                    )
+                                } ?: "—") + " · " + (hop.location?.let {
+                                    "≈ " + it.city + " · " +
+                                        stringResource(R.string.trace_approx)
+                                } ?: stringResource(
+                                    R.string.trace_location_unknown
+                                )),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
             Text(
                 stringResource(R.string.trace_map_caption),
                 style = MaterialTheme.typography.bodySmall,

@@ -56,7 +56,9 @@ fun TraceGlobe(
     hops: List<TraceHop>,
     status: TraceStatus = TraceStatus.RUNNING,
     modifier: Modifier = Modifier,
-    contentDescription: String = "Traceroute globe"
+    contentDescription: String = "Traceroute globe",
+    selectedIndex: Int? = null,
+    onSelectHop: (Int?) -> Unit = {}
 ) {
     val located = hops.filter { it.location != null }
     val context = LocalContext.current
@@ -98,6 +100,10 @@ fun TraceGlobe(
     var centerLon by remember { mutableStateOf(0.0) }
     var zoom by remember { mutableStateOf(1f) }
     var userMoved by remember { mutableStateOf(false) }
+    // Projected marker centres from the last draw, for tap selection.
+    var markerPoints by remember {
+        mutableStateOf<List<Pair<Int, Offset>>>(emptyList())
+    }
     val firstLocation = located.firstOrNull()?.location
     LaunchedEffect(firstLocation) {
         if (!userMoved && firstLocation != null) {
@@ -149,7 +155,18 @@ fun TraceGlobe(
                 }
             }
             .pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = {
+                detectTapGestures(onTap = { tap ->
+                    val hit = markerPoints.minByOrNull { (_, pt) ->
+                        (pt - tap).getDistance()
+                    }
+                    onSelectHop(
+                        if (hit != null && (hit.second - tap).getDistance() < 36.dp.toPx()) {
+                            hit.first
+                        } else {
+                            null
+                        }
+                    )
+                }, onDoubleTap = {
                     zoom = 1f
                     userMoved = false
                     firstLocation?.let {
@@ -251,12 +268,38 @@ fun TraceGlobe(
             }
         }
 
+        // Windows parity reveal head + fading trail (skipped reduced motion
+        // because progress snaps instantly there).
+        if (!reducedMotion && located.size > 1 && progress > 1f &&
+            progress < located.size.toFloat()
+        ) {
+            val seg = progress.toInt().coerceIn(1, located.lastIndex)
+            val frac = (progress - seg).coerceIn(0f, 1f)
+            for (k in 8 downTo 0) {
+                val t = frac - k * 0.03f
+                if (t < 0f) continue
+                val gp = greatCirclePoint(
+                    located[seg - 1].location!!, located[seg].location!!, t.toDouble()
+                )
+                val pt = project(gp.first, gp.second) ?: continue
+                if (k == 0) {
+                    drawCircle(Color.White, 3.dp.toPx(), pt)
+                } else {
+                    drawCircle(
+                        accent.copy(alpha = 1f - k / 9f), 1.8.dp.toPx(), pt
+                    )
+                }
+            }
+        }
+
         // Hop markers: hops sharing (near-)identical approximate coordinates
         // are clustered into one marker with a combined label (e.g. "12·13")
         // so points and numbers never overlap. Coordinates are never moved.
         val clusters = clusterLocatedHops(located)
+        val drawnPoints = mutableListOf<Pair<Int, Offset>>()
         clusters.forEachIndexed { ci, cluster ->
             val point = project(cluster.latitude, cluster.longitude) ?: return@forEachIndexed
+            drawnPoints.add(cluster.hops.first().index to point)
             val fraction = (progress - cluster.firstOrder).coerceIn(0f, 1f)
             if (fraction <= 0f) return@forEachIndexed
             val silent = cluster.hops.all { it.address == null && it.index > 0 }
@@ -268,8 +311,41 @@ fun TraceGlobe(
                 drawLine(noReply.copy(alpha = fraction), point + Offset(-d, -d), point + Offset(d, d), 2.dp.toPx())
                 drawLine(noReply.copy(alpha = fraction), point + Offset(-d, d), point + Offset(d, -d), 2.dp.toPx())
             } else {
-                drawCircle(accent.copy(alpha = fraction * 0.3f), markerRadius + 4.dp.toPx(), point)
-                drawCircle(accent.copy(alpha = fraction), markerRadius, point)
+                // Windows parity: origin violet, endpoint mint with ring,
+                // intermediate primary.
+                val isOrigin = cluster.hops.any { it.index == 0 }
+                val isEndpoint = ci == clusters.lastIndex && clusters.size > 1
+                val fill = if (isOrigin) {
+                    if (dark) Color(0xFF818CF8) else Color(0xFF6366F1)
+                } else {
+                    accent
+                }
+                drawCircle(fill.copy(alpha = fraction * 0.3f), markerRadius + 4.dp.toPx(), point)
+                drawCircle(fill.copy(alpha = fraction), markerRadius, point)
+                if (isEndpoint) {
+                    drawCircle(
+                        accent.copy(alpha = fraction),
+                        markerRadius + 3.dp.toPx(), point,
+                        style = Stroke(1.5.dp.toPx())
+                    )
+                    drawCircle(Color.White.copy(alpha = fraction), 2.5.dp.toPx(), point)
+                }
+                if (selectedIndex != null &&
+                    cluster.hops.any { it.index == selectedIndex }
+                ) {
+                    drawCircle(
+                        Color.White.copy(alpha = fraction),
+                        markerRadius + 7.dp.toPx(), point,
+                        style = Stroke(1.5.dp.toPx())
+                    )
+                }
+            }
+            if (markerPoints.size != drawnPoints.size ||
+                markerPoints.zip(drawnPoints).any { (a, b) ->
+                    a.first != b.first || (a.second - b.second).getDistance() > 1f
+                }
+            ) {
+                markerPoints = drawnPoints
             }
             if (cluster.hops.size > 1) {
                 drawCircle(accent.copy(alpha = fraction * 0.7f), markerRadius + 8.dp.toPx(), point, style = Stroke(1.5.dp.toPx()))
