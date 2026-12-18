@@ -7,8 +7,10 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.os.Process
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -19,7 +21,7 @@ import java.io.IOException
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.UnknownHostException
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Local, device-originated UDP traceroute. The flow is cold: a new network-bound run starts
@@ -110,27 +112,12 @@ class LocalTracerouteEngine(context: Context) {
         onHop: suspend (TraceHop, TraceTunnelEngine?) -> Unit
     ): TraceMeasurement {
         val selection = chooseNetwork(mode)
-        val allAddresses = try {
-            selection.network.getAllByName(host).toList()
-        } catch (_: UnknownHostException) {
-            throw TraceFailure(TraceError.DNS_FAILURE, selection.engine)
-        }
-        val familyCandidates = allAddresses.filter { address ->
-            when (request.addressFamily) {
-                TraceAddressFamily.ANY -> true
-                TraceAddressFamily.IPV4 -> address.address.size == IPV4_BYTES
-                TraceAddressFamily.IPV6 -> address.address.size == IPV6_BYTES
-            }
-        }
-        if (familyCandidates.isEmpty()) throw TraceFailure(TraceError.DNS_FAILURE, selection.engine)
-        // A dual-stack name may have an unusable AAAA route and a usable A route (or vice versa).
-        val targetAddress = familyCandidates.firstOrNull { hasUsableRoute(selection.network, it) }
-            ?: throw TraceFailure(TraceError.TARGET_NOT_ROUTED, selection.engine)
-
-        val changed = AtomicBoolean(false)
-        val callback = networkCallback(selection, targetAddress, mode, changed)
+        val changeGate = TraceNetworkChangeGate()
+        val networkChanged = CompletableDeferred<Unit>()
+        val target = AtomicReference<InetAddress?>(null)
+        val callback = networkCallback(selection, target, mode, changeGate, networkChanged)
         var callbackRegistered = false
-        var fd = -1
+        val socket = TraceSocketHandle { TraceNative.closeSocket(it) }
         try {
             try {
                 connectivity.registerNetworkCallback(networkMonitorRequest(), callback)
@@ -139,11 +126,42 @@ class LocalTracerouteEngine(context: Context) {
                 throw TraceFailure(TraceError.NETWORK_ERROR, selection.engine)
             }
             currentCoroutineContext().ensureActive()
-            if (changed.get() || connectivity.activeNetwork != selection.defaultNetwork ||
-                !sessionStillMatches(mode, selection.engine))
+            if (changeGate.isChanged() || !selectionIsValid(selection, mode, null))
                 throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
 
-            fd = try {
+            val allAddresses = try {
+                TraceDns.resolve(selection.network, host, networkChanged)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: TraceDnsNetworkChangedException) {
+                throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
+            } catch (_: TraceDnsTimeoutException) {
+                throw TraceFailure(TraceError.TIMEOUT, selection.engine)
+            } catch (_: UnknownHostException) {
+                throw TraceFailure(TraceError.DNS_FAILURE, selection.engine)
+            }
+            if (changeGate.isChanged() || !selectionIsValid(selection, mode, null))
+                throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
+
+            val familyCandidates = allAddresses.filter { address ->
+                when (request.addressFamily) {
+                    TraceAddressFamily.ANY -> true
+                    TraceAddressFamily.IPV4 -> address.address.size == IPV4_BYTES
+                    TraceAddressFamily.IPV6 -> address.address.size == IPV6_BYTES
+                }
+            }
+            if (familyCandidates.isEmpty()) throw TraceFailure(TraceError.DNS_FAILURE, selection.engine)
+            // A dual-stack name may have an unusable AAAA route and a usable A route (or vice versa).
+            val targetAddress = familyCandidates.firstOrNull { hasUsableRoute(selection.network, it) }
+                ?: throw TraceFailure(TraceError.TARGET_NOT_ROUTED, selection.engine)
+            target.set(targetAddress)
+            currentCoroutineContext().ensureActive()
+            if (changeGate.isChanged() || !selectionIsValid(selection, mode, targetAddress))
+                throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
+
+            // Recheck immediately before opening a socket: DNS may have taken long enough for
+            // the selected Network, VPN owner, lockdown state, or session to change.
+            val fd = try {
                 TraceNative.openSocket(targetAddress.address.size, selection.network.networkHandle)
             } catch (_: Exception) {
                 throw TraceFailure(TraceError.SOCKET_UNAVAILABLE, selection.engine)
@@ -151,13 +169,18 @@ class LocalTracerouteEngine(context: Context) {
                 throw TraceFailure(TraceError.SOCKET_UNAVAILABLE, selection.engine)
             }
             if (fd < 0) throw TraceFailure(TraceError.SOCKET_UNAVAILABLE, selection.engine)
+            socket.attach(fd)
 
             // protect() is only for the intentionally direct path. VPN probes must remain
             // eligible for VPN routing and are never protected from the tunnel.
             if (selection.protectOutsideVpn) {
-                val vpnService = TunnelService.activeInstance
+                if (changeGate.isChanged() || !selectionIsValid(selection, mode, targetAddress))
+                    throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
+                val vpnService = selection.protectionService
                     ?: throw TraceFailure(TraceError.SOCKET_UNAVAILABLE)
-                if (!vpnService.protectTraceSocket(fd))
+                val protectionEngine = selection.protectionEngine
+                    ?: throw TraceFailure(TraceError.SOCKET_UNAVAILABLE)
+                if (!vpnService.protectTraceSocket(fd, protectionEngine))
                     throw TraceFailure(TraceError.SOCKET_UNAVAILABLE)
             }
 
@@ -166,34 +189,57 @@ class LocalTracerouteEngine(context: Context) {
             val totalDeadline = SystemClock.elapsedRealtime() + totalBudget
             for (ttl in 1..request.maxHops) {
                 currentCoroutineContext().ensureActive()
-                if (changed.get() || connectivity.activeNetwork != selection.defaultNetwork ||
-                    !sessionStillMatches(mode, selection.engine))
+                if (changeGate.isChanged() || !selectionIsValid(selection, mode, targetAddress))
                     throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
                 if (SystemClock.elapsedRealtime() >= totalDeadline)
                     return failed(mode, host, TraceError.TIMEOUT, hops, selection.engine)
 
                 val destinationPort = FIRST_DESTINATION_PORT + ttl
-                val sentAt = SystemClock.elapsedRealtimeNanos()
-                TraceNative.sendProbe(
-                    fd,
-                    targetAddress.address,
-                    (targetAddress as? Inet6Address)?.scopeId ?: 0,
-                    ttl,
-                    destinationPort
-                )
+                var sentAt = 0L
+                val sendProbe = {
+                    sentAt = SystemClock.elapsedRealtimeNanos()
+                    TraceNative.sendProbe(
+                        socket.fd,
+                        targetAddress.address,
+                        (targetAddress as? Inet6Address)?.scopeId ?: 0,
+                        ttl,
+                        destinationPort
+                    )
+                }
+                if (selection.protectOutsideVpn) {
+                    val service = selection.protectionService
+                        ?: throw TraceFailure(TraceError.SOCKET_UNAVAILABLE)
+                    val expectedEngine = selection.protectionEngine
+                        ?: throw TraceFailure(TraceError.SOCKET_UNAVAILABLE)
+                    val sent = service.sendDirectTraceProbe(expectedEngine) {
+                        val sentOnValidNetwork = changeGate.runIfUnchanged(
+                            isValid = { selectionIsValid(selection, mode, targetAddress) },
+                            action = sendProbe
+                        )
+                        if (!sentOnValidNetwork)
+                            throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
+                    }
+                    if (!sent) throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
+                } else {
+                    val sent = changeGate.runIfUnchanged(
+                        isValid = { selectionIsValid(selection, mode, targetAddress) },
+                        action = sendProbe
+                    )
+                    if (!sent)
+                        throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
+                }
 
                 val hopDeadline = minOf(totalDeadline,
                     SystemClock.elapsedRealtime() + request.timeoutPerHopMillis)
                 var response: ByteArray? = null
                 while (response == null) {
                     currentCoroutineContext().ensureActive()
-                    if (changed.get() || connectivity.activeNetwork != selection.defaultNetwork ||
-                        !sessionStillMatches(mode, selection.engine))
+                    if (changeGate.isChanged() || !selectionIsValid(selection, mode, targetAddress))
                         throw TraceFailure(TraceError.NETWORK_CHANGED, selection.engine)
                     val remaining = hopDeadline - SystemClock.elapsedRealtime()
                     if (remaining <= 0) break
                     response = TraceNative.awaitReply(
-                        fd,
+                        socket.fd,
                         targetAddress.address,
                         destinationPort,
                         minOf(MAX_NATIVE_WAIT_MS.toLong(), remaining).toInt().coerceAtLeast(1)
@@ -221,7 +267,7 @@ class LocalTracerouteEngine(context: Context) {
             return TraceMeasurement(mode, host, hops.toList(), TraceStatus.UNCONFIRMED,
                 tunnelEngine = selection.engine)
         } finally {
-            if (fd >= 0) runCatching { TraceNative.closeSocket(fd) }
+            runCatching { socket.close() }
             if (callbackRegistered) runCatching { connectivity.unregisterNetworkCallback(callback) }
         }
     }
@@ -246,9 +292,22 @@ class LocalTracerouteEngine(context: Context) {
 
         if (mode == TraceMode.VPN) {
             val status = Session.current.value
-            if (!activeIsVpn || status.phase != Phase.Connected || status.tunnelEngine == null)
+            val service = TunnelService.activeInstance
+            val engine = status.tunnelEngine
+            val ownerUid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                activeCapabilities.ownerUid else null
+            if (!activeIsVpn || service == null || engine == null ||
+                !TraceVpnOwnershipPolicy.canUseNetwork(
+                    Build.VERSION.SDK_INT, ownerUid, Process.myUid(),
+                    serviceActive = service.isTraceServiceActive(),
+                    sessionConnected = status.phase == Phase.Connected,
+                    sessionEngine = status.tunnelEngine,
+                    selectedEngine = engine
+                ))
                 throw TraceFailure(TraceError.NO_VPN)
-            return NetworkSelection(active, active, status.tunnelEngine, protectOutsideVpn = false)
+            return NetworkSelection(
+                active, active, engine, protectOutsideVpn = false, vpnService = service
+            )
         }
 
         if (!activeIsVpn) {
@@ -258,15 +317,30 @@ class LocalTracerouteEngine(context: Context) {
         }
 
         // An active VPN belonging to this app can be bypassed only for DIRECT mode.
-        // Unknown/system VPNs are not bypassed, and network-bind failure never falls back.
+        // Unknown/system VPNs, API 24–28, and Lockdown are fail-closed.
         val service = TunnelService.activeInstance
         val status = Session.current.value
-        if (service == null || status.phase != Phase.Connected || status.tunnelEngine == null)
+        val ownerUid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activeCapabilities.ownerUid else null
+        val lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && service != null)
+            runCatching { service.isLockdownEnabled() }.getOrNull()
+        else null
+        if (service == null || !service.isTraceServiceActive() || !TraceDirectBypassPolicy.canBypass(
+                Build.VERSION.SDK_INT, ownerUid, Process.myUid(),
+                sessionConnected = status.phase == Phase.Connected && status.tunnelEngine != null,
+                lockdownEnabled = lockdown
+            ))
             throw TraceFailure(TraceError.NO_NETWORK)
 
         val candidates = physicalNetworks(exclude = active)
         val physical = candidates.firstOrNull() ?: throw TraceFailure(TraceError.NO_NETWORK)
-        return NetworkSelection(physical, active, null, protectOutsideVpn = true)
+        return NetworkSelection(
+            physical,
+            active,
+            engine = null,
+            protectOutsideVpn = true,
+            protectionService = service,
+            protectionEngine = status.tunnelEngine
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -302,12 +376,18 @@ class LocalTracerouteEngine(context: Context) {
 
     private fun networkCallback(
         selection: NetworkSelection,
-        target: InetAddress,
+        target: AtomicReference<InetAddress?>,
         mode: TraceMode,
-        changed: AtomicBoolean
+        changeGate: TraceNetworkChangeGate,
+        networkChanged: CompletableDeferred<Unit>
     ) = object : ConnectivityManager.NetworkCallback() {
+        private fun markChanged() {
+            changeGate.markChanged()
+            networkChanged.complete(Unit)
+        }
+
         private fun detectDefaultNetworkChange() {
-            if (connectivity.activeNetwork != selection.defaultNetwork) changed.set(true)
+            if (connectivity.activeNetwork != selection.defaultNetwork) markChanged()
         }
 
         override fun onAvailable(network: Network) {
@@ -315,29 +395,82 @@ class LocalTracerouteEngine(context: Context) {
         }
 
         override fun onLost(network: Network) {
-            if (network == selection.network) changed.set(true)
+            if (network == selection.network) markChanged()
             detectDefaultNetworkChange()
         }
 
         override fun onLinkPropertiesChanged(network: Network, properties: android.net.LinkProperties) {
-            if (network == selection.network && !TraceRoutePolicy.isRouted(routes(properties.routes), target.address))
-                changed.set(true)
+            val resolvedTarget = target.get()
+            if (network == selection.network && resolvedTarget != null &&
+                !TraceRoutePolicy.isRouted(routes(properties.routes), resolvedTarget.address)) markChanged()
             detectDefaultNetworkChange()
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             if (network == selection.network) {
-                val isVpn = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                if (isVpn != (mode == TraceMode.VPN)) changed.set(true)
+                if (mode == TraceMode.VPN) {
+                    if (!vpnNetworkIsOwned(selection, capabilities)) markChanged()
+                } else if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    markChanged()
+                }
             }
             detectDefaultNetworkChange()
         }
     }
 
-    private fun sessionStillMatches(mode: TraceMode, engine: TraceTunnelEngine?) =
-        mode != TraceMode.VPN || Session.current.value.let {
-            it.phase == Phase.Connected && engine != null && it.tunnelEngine == engine
+    private fun vpnNetworkIsOwned(
+        selection: NetworkSelection,
+        capabilities: NetworkCapabilities
+    ): Boolean {
+        val service = selection.vpnService ?: return false
+        if (service !== TunnelService.activeInstance) return false
+        val status = Session.current.value
+        val ownerUid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            capabilities.ownerUid else null
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            TraceVpnOwnershipPolicy.canUseNetwork(
+                Build.VERSION.SDK_INT, ownerUid, Process.myUid(),
+                serviceActive = service.isTraceServiceActive(),
+                sessionConnected = status.phase == Phase.Connected,
+                sessionEngine = status.tunnelEngine,
+                selectedEngine = selection.engine
+            )
+    }
+
+    private fun selectionIsValid(
+        selection: NetworkSelection,
+        mode: TraceMode,
+        target: InetAddress?
+    ): Boolean {
+        if (connectivity.activeNetwork != selection.defaultNetwork) return false
+        val selectedCapabilities = connectivity.getNetworkCapabilities(selection.network) ?: return false
+        if (target != null && !hasUsableRoute(selection.network, target)) return false
+
+        if (mode == TraceMode.VPN) {
+            return vpnNetworkIsOwned(selection, selectedCapabilities)
         }
+
+        if (selectedCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            !selectedCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        if (!selection.protectOutsideVpn) return true
+
+        val service = selection.protectionService ?: return false
+        if (service !== TunnelService.activeInstance || !service.isTraceServiceActive()) return false
+        val status = Session.current.value
+        if (status.phase != Phase.Connected || status.tunnelEngine == null ||
+            status.tunnelEngine != selection.protectionEngine) return false
+        val vpnCapabilities = connectivity.getNetworkCapabilities(selection.defaultNetwork) ?: return false
+        if (!vpnCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
+        val ownerUid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) vpnCapabilities.ownerUid else null
+        val lockdown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            runCatching { service.isLockdownEnabled() }.getOrNull()
+        else null
+        return TraceDirectBypassPolicy.canBypass(
+            Build.VERSION.SDK_INT, ownerUid, Process.myUid(),
+            sessionConnected = true,
+            lockdownEnabled = lockdown
+        )
+    }
 
     private fun parseReply(bytes: ByteArray): ParsedReply {
         if (bytes.size !in setOf(6, 18) || bytes[0].toInt() !in 0..1 ||
@@ -362,7 +495,10 @@ class LocalTracerouteEngine(context: Context) {
         val network: Network,
         val defaultNetwork: Network,
         val engine: TraceTunnelEngine?,
-        val protectOutsideVpn: Boolean
+        val protectOutsideVpn: Boolean,
+        val vpnService: TunnelService? = null,
+        val protectionService: TunnelService? = null,
+        val protectionEngine: TraceTunnelEngine? = null
     )
 
     private data class ParsedReply(val address: InetAddress, val reached: Boolean)
