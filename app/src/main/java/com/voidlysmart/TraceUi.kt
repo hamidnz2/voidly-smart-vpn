@@ -71,9 +71,13 @@ import kotlinx.coroutines.launch
  */
 class TraceController(
     private val engine: TraceEngine?,
-    private val remoteMeasure: suspend (city: String, target: String, consent: Boolean) ->
-        TraceMeasurement = { city, target, consent ->
-        RemoteTraceroute().measure(city, target, consent)
+    private val remoteTrace: (city: String, target: String, consent: Boolean) ->
+        kotlinx.coroutines.flow.Flow<TraceMeasurement> = { city, target, consent ->
+        RemoteTraceroute().trace(city, target, consent)
+    },
+    private val remoteReplay: (measurementId: String) ->
+        kotlinx.coroutines.flow.Flow<TraceMeasurement> = { measurementId ->
+        RemoteTraceroute().replay(measurementId)
     },
     private val locate: (String) -> TraceLocation? = { null }
 ) {
@@ -98,9 +102,17 @@ class TraceController(
         job = scope.launch {
             try {
                 if (request.mode == TraceMode.REMOTE) {
-                    _measurement.value = enrich(
-                        remoteMeasure(remoteCity, remoteTarget, remoteConsent)
-                    )
+                    // Cumulative snapshots: fresh probe needs consent; a
+                    // #ID target replays a prior public measurement (GET
+                    // only, no new probe, no consent needed).
+                    val flow = if (remoteTarget.startsWith("#")) {
+                        remoteReplay(remoteTarget)
+                    } else {
+                        remoteTrace(remoteCity, remoteTarget, remoteConsent)
+                    }
+                    flow.collect { snapshot ->
+                        _measurement.value = enrich(snapshot)
+                    }
                 } else if (engine == null) {
                     _measurement.value = TraceMeasurement(
                         request.mode, remoteTarget, status = TraceStatus.FAILED
@@ -295,7 +307,8 @@ fun TraceScreen(
             // Windows parity: single Trace/Cancel toggle button.
             Button(
                 onClick = { if (running) { live = false; controller.stop() } else start() },
-                enabled = running || mode != TraceMode.REMOTE || remoteConsent
+                enabled = running || mode != TraceMode.REMOTE || remoteConsent ||
+                    target.trim().startsWith("#")
             ) {
                 Text(
                     stringResource(

@@ -86,6 +86,32 @@ class TraceUiTest {
         assertEquals(TraceStatus.FAILED, controller.measurement.value?.status)
     }
 
+    @Test fun remoteCollectsCumulativeAndReplayRoutes() = runBlocking {
+        var replayId: String? = null
+        val controller = TraceController(
+            engine = null,
+            remoteTrace = { _, target, _ -> flow {
+                emit(TraceMeasurement(TraceMode.REMOTE, target))
+                emit(TraceMeasurement(TraceMode.REMOTE, target,
+                    listOf(TraceHop(1, "192.0.2.1", 5.0)), TraceStatus.REACHED))
+            } },
+            remoteReplay = { id -> replayId = id; flow {
+                emit(TraceMeasurement(TraceMode.REMOTE, "192.0.2.9",
+                    listOf(TraceHop(1, "192.0.2.1", 5.0)), TraceStatus.REACHED))
+            } }
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        controller.start(scope, TraceRequest(TraceMode.REMOTE),
+            remoteTarget = "192.0.2.9", remoteCity = "Tehran", remoteConsent = true)
+        repeat(100) { if (!controller.running.value) return@repeat; delay(20) }
+        assertEquals(TraceStatus.REACHED, controller.measurement.value?.status)
+        assertEquals(1, controller.measurement.value?.hops?.size)
+        controller.start(scope, TraceRequest(TraceMode.REMOTE), remoteTarget = "#abc123")
+        repeat(100) { if (!controller.running.value) return@repeat; delay(20) }
+        assertEquals("#abc123", replayId)
+        assertEquals(TraceStatus.REACHED, controller.measurement.value?.status)
+    }
+
     @Test fun routeCameraFit() {
         assertEquals(null, fitRouteCamera(listOf(35.0 to 51.0)))
         val fit = fitRouteCamera(listOf(35.0 to 51.0, 50.0 to 8.0))!!
