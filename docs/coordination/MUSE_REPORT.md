@@ -201,3 +201,10 @@ TeleGeography cable layers CC BY-NC-SA 3.0 non-commercial — not bundled.
   (matches SHA256SUMS.txt). Remaining: Cue engine items (Remote #ID replay,
   blank exit-IP source, city GeoIP contract, hop timestamp), masking
   decision, owner device acceptance. No merge/release.
+
+## Pinned Cue e739a3d merged (2026-12-19)
+- Cue audit (PR #2 comment 7852894224): integration lacked e739a3d (IPv6 reply decoder + diagnostics). ACK PR #4 comment 7853021156.
+- Merged e739a3d into feature/integration-traceroute conflict-free: merge commit 29c4947. FLAG_SECURE still absent; UI parity/security rules preserved.
+- Local assembleDebug+lintDebug BUILD SUCCESSFUL (6m49s).
+- CI PR run 50387678700 and push run 50387670347 on 29c4947: verify + release-build + device all success. Prior flaky CoreTest.engineSelectionAndReport failure (50384698476 vs pass 50384687878) did not repeat.
+- CI debug APK SHA-256 0362fa25941d281816c403d7b168fba1b10a59495fa58fae93b104d7c4da5dcb; libvoidlytrace.so present all ABIs. Owner device test (DIRECT/VPN/REMOTE, IPv6) still required; CI is not acceptance. No merge/tag/release.
