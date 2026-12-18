@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hamidnz2.github.io/voidly-smart-vpn/sitemap.xml

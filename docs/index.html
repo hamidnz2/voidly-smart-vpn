@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voidly Smart VPN for Android — WireGuard &amp; AmneziaWG Client | دانلود Voidly VPN اندروید</title>
+<meta name="description" content="Download Voidly Smart VPN, an independent Android client for Voidly, WireGuard and AmneziaWG profiles. English and Persian interface, subscriptions, per-app routing and auto-renewal. دانلود برنامه Voidly VPN برای اندروید با رابط فارسی و انگلیسی.">
+<meta name="keywords" content="Voidly VPN, Voidly Smart VPN, Voidly Android, WireGuard Android client, AmneziaWG Android, VPN client Persian, دانلود Voidly, وی پی ان اندروید, وایرگارد, امنزیا">
+<meta name="author" content="hamidnz2">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://hamidnz2.github.io/voidly-smart-vpn/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Voidly Smart VPN for Android">
+<meta property="og:description" content="Independent Android client for Voidly, WireGuard and AmneziaWG profiles — English and Persian, subscriptions, per-app routing, auto-renewal.">
+<meta property="og:url" content="https://hamidnz2.github.io/voidly-smart-vpn/">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0b1220">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Voidly Smart VPN",
+  "alternateName": "Voidly VPN Android client",
+  "operatingSystem": "Android 7.0+",
+  "applicationCategory": "UtilitiesApplication",
+  "inLanguage": ["en", "fa"],
+  "author": { "@type": "Person", "name": "hamidnz2", "url": "https://github.com/hamidnz2" },
+  "downloadUrl": "https://github.com/hamidnz2/voidly-smart-vpn/releases/latest",
+  "url": "https://hamidnz2.github.io/voidly-smart-vpn/",
+  "description": "Independent Android client for Voidly, WireGuard and AmneziaWG profiles, with English and Persian interface, subscriptions, per-app routing and auto-renewal."
+}
+</script>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#111a2e; --panel2:#16223c; --text:#e8eefc; --muted:#a7b4d4;
+    --accent:#38e1c6; --accent2:#5b8cff; --border:#24335a; --radius:18px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:radial-gradient(1000px 500px at 80% -10%, #17305e 0, transparent 60%),
+    radial-gradient(800px 420px at 0% 0%, #0d3b3a 0, transparent 55%), var(--bg);
+    color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Vazirmatn",Tahoma,sans-serif;
+    line-height:1.65;
+  }
+  a{color:var(--accent)}
+  .wrap{max-width:980px;margin:0 auto;padding:24px 20px 64px}
+  header{display:flex;align-items:center;gap:14px;padding:10px 0 6px}
+  .logo{width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+    display:grid;place-items:center;flex:0 0 auto}
+  .logo svg{width:30px;height:30px}
+  .brand{font-weight:800;font-size:1.15rem;letter-spacing:.2px}
+  .brand small{display:block;font-weight:500;color:var(--muted);font-size:.85rem}
+  nav{margin-inline-start:auto;display:flex;gap:18px;font-size:.95rem}
+  nav a{color:var(--muted);text-decoration:none}
+  nav a:hover{color:var(--text)}
+  .hero{padding:56px 0 34px;text-align:center}
+  .badge{display:inline-block;border:1px solid var(--border);background:rgba(22,34,60,.7);
+    color:var(--muted);border-radius:999px;padding:4px 14px;font-size:.85rem;margin-bottom:18px}
+  h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.15;margin:0 0 16px}
+  h1 .grad{background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);font-size:1.12rem;max-width:720px;margin:0 auto 30px}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .btn{display:inline-block;padding:14px 28px;border-radius:14px;font-weight:700;text-decoration:none;font-size:1.02rem}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#04121f}
+  .btn-primary:hover{filter:brightness(1.08)}
+  .btn-ghost{border:1px solid var(--border);color:var(--text);background:rgba(22,34,60,.55)}
+  .btn-ghost:hover{border-color:var(--accent)}
+  .note{color:var(--muted);font-size:.9rem;margin-top:16px}
+  section{margin-top:52px}
+  h2{font-size:1.6rem;margin:0 0 18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--border);
+    border-radius:var(--radius);padding:22px}
+  .card h3{margin:0 0 8px;font-size:1.08rem}
+  .card p{margin:0;color:var(--muted)}
+  ol.steps{counter-reset:step;list-style:none;padding:0;margin:0;display:grid;gap:14px}
+  ol.steps li{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+    padding:18px 20px 18px 64px;position:relative;color:var(--muted)}
+  ol.steps li strong{color:var(--text)}
+  ol.steps li::before{counter-increment:step;content:counter(step);position:absolute;left:18px;top:16px;
+    width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#04121f;
+    background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  .fa{direction:rtl;text-align:right}
+  .fa .card p,.fa .sub{color:var(--muted)}
+  details{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:12px}
+  summary{cursor:pointer;font-weight:700}
+  details p{color:var(--muted);margin:10px 0 2px}
+  footer{margin-top:64px;border-top:1px solid var(--border);padding-top:24px;color:var(--muted);font-size:.92rem}
+  code{background:#0a0f1e;border:1px solid var(--border);border-radius:6px;padding:1px 7px;font-size:.92em}
+  @media (max-width:560px){ nav{display:none} .hero{padding-top:36px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#04121f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l7 3v5c0 4.6-3 7.7-7 9-4-1.3-7-4.4-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/>
+      </svg>
+    </div>
+    <div class="brand">Voidly Smart VPN<small>Android client by hamidnz2</small></div>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#fa">فارسی</a>
+      <a href="https://github.com/hamidnz2/voidly-smart-vpn">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <span class="badge">WireGuard · AmneziaWG · English / فارسی</span>
+    <h1><span class="grad">Voidly Smart VPN</span><br>for Android</h1>
+    <p class="sub">An independent Android client for <strong>Voidly</strong>, <strong>WireGuard</strong> and
+      <strong>AmneziaWG</strong> profiles. Get all Voidly profiles in one tap, manage subscriptions,
+      choose which apps use the VPN, and let profiles renew automatically — in English or Persian.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/hamidnz2/voidly-smart-vpn/releases/latest">Download the latest APK</a>
+      <a class="btn btn-ghost" href="https://github.com/hamidnz2/voidly-smart-vpn">View source on GitHub</a>
+    </div>
+    <p class="note">Not sure which file to pick? Choose the <strong>universal-android7plus</strong> APK (Android 7.0 and newer).
+      On 64-bit ARM phones such as the Galaxy A55, <strong>arm64-v8a</strong> is smaller.</p>
+  </div>
+
+  <section id="features">
+    <h2>Features</h2>
+    <div class="grid">
+      <div class="card"><h3>Get all Voidly profiles</h3>
+        <p>Key pairs are generated locally on your phone; only the public key is sent to the Voidly generator.
+           Profiles can auto-renew before they expire.</p></div>
+      <div class="card"><h3>WireGuard &amp; AmneziaWG</h3>
+        <p>Run standard WireGuard or AmneziaWG obfuscation per profile, with handshake status and tunnel latency.</p></div>
+      <div class="card"><h3>Subscriptions &amp; import</h3>
+        <p>Import profiles from a file, clipboard, QR code or an HTTPS subscription, and refresh feeds automatically.</p></div>
+      <div class="card"><h3>Per-app routing</h3>
+        <p>Send all apps through the VPN, only selected apps, or everything except selected apps.</p></div>
+      <div class="card"><h3>English &amp; Persian</h3>
+        <p>Full English and Persian interface, offline server-country lookup, and light / dark / system themes.</p></div>
+      <div class="card"><h3>Private by design</h3>
+        <p>Profiles and subscription URLs are protected with Android Keystore encryption, and backups can be exported encrypted.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install in three steps</h2>
+    <ol class="steps">
+      <li><strong>Download the APK</strong> from the latest GitHub release and open it. If Android asks,
+          allow installation from your browser or file manager, then tap Install.</li>
+      <li><strong>Add servers:</strong> open <em>Servers → Add servers</em> to import a profile or subscription,
+          or tap <em>Get all Voidly profiles</em> to fetch Voidly configurations automatically.</li>
+      <li><strong>Connect:</strong> pick a server, tap the power button and accept the Android VPN prompt.
+          Green means a fresh handshake with the peer.</li>
+    </ol>
+    <p class="note">Optional kill switch: after connecting once, open Android VPN settings, tap the gear next to
+      Voidly Smart, and enable <em>Always-on VPN</em> plus <em>Block connections without VPN</em>.</p>
+  </section>
+
+  <section id="fa" class="fa" lang="fa">
+    <h2>Voidly Smart VPN برای اندروید</h2>
+    <p class="sub" style="margin:0 0 22px">برنامه‌ای مستقل برای اجرای کانفیگ‌های <strong>Voidly</strong>،
+      <strong>WireGuard</strong> و <strong>AmneziaWG</strong> روی اندروید، با رابط فارسی و انگلیسی.
+      همهٔ کانفیگ‌های Voidly را با یک دکمه دریافت کنید، اشتراک‌ها را مدیریت کنید، مشخص کنید کدام برنامه‌ها
+      از VPN استفاده کنند و بگذارید کانفیگ‌ها پیش از انقضا خودکار تمدید شوند.</p>
+    <div class="cta" style="justify-content:flex-start">
+      <a class="btn btn-primary" href="https://github.com/hamidnz2/voidly-smart-vpn/releases/latest">دانلود آخرین نسخه (APK)</a>
+      <a class="btn btn-ghost" href="https://github.com/hamidnz2/voidly-smart-vpn">مشاهده در گیت‌هاب</a>
+    </div>
+    <p class="note">اگر معماری گوشی را نمی‌دانید، فایل <strong>universal-android7plus</strong> را بگیرید (اندروید ۷ به بالا).
+      برای گوشی‌های ۶۴ بیتی ARM مثل A55 فایل <strong>arm64-v8a</strong> کوچک‌تر است.
+      کلید خصوصی روی خود گوشی ساخته می‌شود و فقط کلید عمومی برای دریافت کانفیگ ارسال می‌شود.</p>
+  </section>
+
+  <section id="faq">
+    <h2>Frequently asked questions</h2>
+    <details>
+      <summary>Is this the official Voidly app?</summary>
+      <p>No. Voidly Smart VPN is an independent open-source client by hamidnz2 and has no official affiliation
+         with Voidly or Amnezia. It works with Voidly profiles as well as any WireGuard or AmneziaWG configuration.</p>
+    </details>
+    <details>
+      <summary>Which APK should I download?</summary>
+      <p>The <code>universal-android7plus</code> build works on every supported phone with Android 7.0 or newer.
+         Architecture-specific builds (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>, <code>x86</code>)
+         are smaller if you know your CPU.</p>
+    </details>
+    <details>
+      <summary>Does it update itself?</summary>
+      <p>Yes — open <em>Settings → About → Check for updates</em>. The app verifies the SHA-256 digest, package ID
+         and signing certificate before handing the new APK to the Android installer.</p>
+    </details>
+    <details>
+      <summary>Where do I report a problem?</summary>
+      <p>Open an issue on the <a href="https://github.com/hamidnz2/voidly-smart-vpn/issues">GitHub repository</a>.
+         Never post QR codes, clipboard links or <code>.conf</code> files — they contain your private key.</p>
+    </details>
+  </section>
+
+  <footer>
+    <p>Voidly Smart VPN is an independent project by
+       <a href="https://github.com/hamidnz2">hamidnz2</a>, built with Kotlin and Jetpack Compose.
+       It is not affiliated with Voidly or Amnezia. Source code, releases and checksums:
+       <a href="https://github.com/hamidnz2/voidly-smart-vpn">github.com/hamidnz2/voidly-smart-vpn</a>.</p>
+  </footer>
+
+</div>
+</body>
+</html>
