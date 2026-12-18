@@ -11,7 +11,7 @@
 | کامپایل native | موفق برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` |
 
 ۲۳ هشدار lint در فایل‌ها و پیشنهادهای وابستگیِ ازپیش‌موجود پروژه هستند؛ هیچ هشدار lint از فایل‌های تازهٔ موتور Traceroute گزارش نشد. نسخهٔ Gradle، AGP، Kotlin یا وابستگی‌های برنامه برای رفع هشدارها تغییر داده نشدند.
-نتایج محلی بالا از اجرای متخصص Android است؛ در محیط بررسی Cue، Android SDK 36، Build Tools و NDK/CMake موجود نیستند و امکان تکرار مستقل build در همان محیط فراهم نبود. GitHub Actions `Android`، run `50326098672`، روی commit `179e7c1cc3eb1837b5131dd22131ca8941feadcd` موفق شد: verify/build/tests/lint، release/ABI buildها و Android integration job همگی سبز بودند.
+نتایج محلی بالا از اجرای متخصص Android است؛ در محیط بررسی Cue، Android SDK 36، Build Tools و NDK/CMake موجود نیستند و امکان تکرار مستقل build در همان محیط فراهم نبود. GitHub Actions `Android`، run `50327442764`، روی commit نهایی `044f6323a325d2f317bd0bbb82691ceaeb421c4a` موفق شد: verify/build/tests/lint، release/ABI buildها و Android integration job همگی سبز بودند.
 
 ## محیط ساخت
 
@@ -24,9 +24,9 @@
 
 ## APK آزمایشی
 
-فایل: `app/build/outputs/apk/debug/app-debug.apk`
-اندازه: 67,794,654 بایت (حدود 65 MiB)
-SHA-256: `bbcf1379514f695aa47bdd13fc27b7cd40f753b4d323965df901888fe6e5a4d0`
+فایل تحویلی: `Voidly-Smart-VPN-debug-ci.apk`، خروجی همان CI موفق روی commit نهایی
+اندازه: 67,397,557 بایت (حدود 64 MiB)
+SHA-256: `42075e97170e0765dfd41a8e68f60a65132ccaa640a6e3b2913bd0c1beb3e4e4`
 
 وجود `libvoidlytrace.so` در هر چهار ABI داخل APK بررسی شد.
 
