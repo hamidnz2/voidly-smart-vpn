@@ -3,45 +3,128 @@ package com.voidlysmart
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import kotlin.math.*
+import androidx.compose.ui.unit.sp
+import kotlin.math.acos
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-/** Geographic hop visualization, not a claim about physical cable routing. */
+/**
+ * Interactive orthographic globe for traceroute hops.
+ *
+ * Only hops that carry a real [TraceLocation] are plotted; hops without a
+ * known location are never given invented coordinates and appear only in the
+ * hop list. A segment that spans unlocated hops is dashed, because the path
+ * between the two located points is not actually known. This is a geographic
+ * visualization, not a claim about physical cable routing.
+ *
+ * Drag to rotate. New hops reveal with a smooth segment animation.
+ */
 @Composable
-fun TraceGlobe(hops: List<TraceHop>, modifier: Modifier = Modifier) {
-    val points = hops.mapNotNull { it.location }
-    val progress by animateFloatAsState(points.size.toFloat(), tween(650), label = "trace reveal")
+fun TraceGlobe(
+    hops: List<TraceHop>,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "Traceroute globe"
+) {
+    val located = hops.filter { it.location != null }
+    val progress by animateFloatAsState(
+        targetValue = located.size.toFloat(),
+        animationSpec = tween(650),
+        label = "trace reveal"
+    )
     val accent = MaterialTheme.colorScheme.primary
-    Canvas(modifier.fillMaxWidth().height(250.dp)) {
-        val radius = min(size.width, size.height) * .44f
-        val center = Offset(size.width / 2, size.height / 2)
-        val origin = points.firstOrNull()
-        val lon0 = Math.toRadians(origin?.longitude ?: 0.0)
-        val lat0 = Math.toRadians(origin?.latitude ?: 20.0)
-        fun project(lat: Double, lon: Double): Offset? {
-            val a = Math.toRadians(lat)
-            val b = Math.toRadians(lon) - lon0
-            val depth = sin(lat0)*sin(a) + cos(lat0)*cos(a)*cos(b)
-            if (depth < 0) return null
-            return center + Offset((radius*cos(a)*sin(b)).toFloat(),
-                (-radius*(cos(lat0)*sin(a)-sin(lat0)*cos(a)*cos(b))).toFloat())
+    val noReply = MaterialTheme.colorScheme.error
+    val sphere = MaterialTheme.colorScheme.surfaceVariant
+    val grid = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val textMeasurer = rememberTextMeasurer()
+
+    var centerLat by remember { mutableStateOf(20.0) }
+    var centerLon by remember { mutableStateOf(0.0) }
+    var zoom by remember { mutableStateOf(1f) }
+    var userMoved by remember { mutableStateOf(false) }
+    val firstLocation = located.firstOrNull()?.location
+    LaunchedEffect(firstLocation) {
+        if (!userMoved && firstLocation != null) {
+            centerLat = firstLocation.latitude
+            centerLon = firstLocation.longitude
         }
-        drawCircle(Color(0xFF101F35), radius, center)
-        val grid = Color(0xFF314963)
+    }
+
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(280.dp)
+            .semantics { this.contentDescription = contentDescription }
+            .pointerInput(Unit) {
+                // Drag rotates, pinch zooms; redraws happen only on state
+                // change, so an idle globe costs no GPU/battery.
+                detectTransformGestures { _, pan, gestureZoom, _ ->
+                    userMoved = true
+                    centerLon -= pan.x * 0.3 / zoom
+                    centerLat = (centerLat + pan.y * 0.3 / zoom).coerceIn(-80.0, 80.0)
+                    zoom = (zoom * gestureZoom).coerceIn(0.7f, 2.2f)
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = {
+                    zoom = 1f
+                    userMoved = false
+                    firstLocation?.let {
+                        centerLat = it.latitude
+                        centerLon = it.longitude
+                    }
+                })
+            }
+    ) {
+        val radius = min(size.width, size.height) * 0.44f * zoom
+        val center = Offset(size.width / 2, size.height / 2)
+        val lat0 = Math.toRadians(centerLat)
+        val lon0 = Math.toRadians(centerLon)
+
+        fun project(latDeg: Double, lonDeg: Double): Offset? {
+            val lat = Math.toRadians(latDeg)
+            val lon = Math.toRadians(lonDeg) - lon0
+            val depth = sin(lat0) * sin(lat) + cos(lat0) * cos(lat) * cos(lon)
+            if (depth < 0) return null
+            return center + Offset(
+                (radius * cos(lat) * sin(lon)).toFloat(),
+                (-radius * (cos(lat0) * sin(lat) - sin(lat0) * cos(lat) * cos(lon))).toFloat()
+            )
+        }
+
+        drawCircle(sphere, radius, center)
         for (lat in -60..60 step 30) {
             var last: Offset? = null
             for (lon in -180..180 step 3) {
                 val next = project(lat.toDouble(), lon.toDouble())
-                last?.let { p -> next?.let { drawLine(grid, p, it, 1.dp.toPx()) } }
+                val prev = last
+                if (prev != null && next != null) drawLine(grid, prev, next, 1.dp.toPx())
                 last = next
             }
         }
@@ -49,20 +132,101 @@ fun TraceGlobe(hops: List<TraceHop>, modifier: Modifier = Modifier) {
             var last: Offset? = null
             for (lat in -90..90 step 3) {
                 val next = project(lat.toDouble(), lon.toDouble())
-                last?.let { p -> next?.let { drawLine(grid, p, it, 1.dp.toPx()) } }
+                val prev = last
+                if (prev != null && next != null) drawLine(grid, prev, next, 1.dp.toPx())
                 last = next
             }
         }
         drawCircle(grid, radius, center, style = Stroke(1.dp.toPx()))
-        var previous: Offset? = null
-        points.forEachIndexed { index, point ->
-            val next = project(point.latitude, point.longitude)
-            val fraction = (progress - index).coerceIn(0f, 1f)
-            if (next != null && fraction > 0f) {
-                previous?.let { p -> drawLine(accent, p, p + (next-p)*fraction, 2.dp.toPx()) }
-                drawCircle(accent.copy(alpha = fraction), 4.dp.toPx(), next)
+
+        // Path segments along great circles between consecutive located hops.
+        for (i in 1 until located.size) {
+            val from = located[i - 1]
+            val to = located[i]
+            val fraction = (progress - i).coerceIn(0f, 1f)
+            if (fraction <= 0f) continue
+            val dashed = to.index - from.index > 1
+            val steps = 48
+            var last: Offset? = null
+            val visibleSteps = (steps * fraction).toInt().coerceAtLeast(1)
+            for (s in 0..visibleSteps) {
+                val point = greatCirclePoint(from.location!!, to.location!!, s.toDouble() / steps)
+                val next = project(point.first, point.second)
+                val prev = last
+                if (prev != null && next != null) {
+                    drawLine(
+                        color = accent,
+                        start = prev,
+                        end = next,
+                        strokeWidth = 2.dp.toPx(),
+                        pathEffect = if (dashed) {
+                            PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                        } else {
+                            null
+                        }
+                    )
+                }
+                last = next
             }
-            previous = next
+        }
+
+        // Hop markers with their hop numbers.
+        located.forEachIndexed { i, hop ->
+            val location = hop.location ?: return@forEachIndexed
+            val point = project(location.latitude, location.longitude) ?: return@forEachIndexed
+            val fraction = (progress - i).coerceIn(0f, 1f)
+            if (fraction <= 0f) return@forEachIndexed
+            val silent = hop.address == null && hop.index > 0
+            if (silent) {
+                // No-reply hop: hollow ring with a cross, clearly distinct.
+                drawCircle(
+                    noReply.copy(alpha = fraction), 6.dp.toPx(), point,
+                    style = Stroke(2.dp.toPx())
+                )
+                val d = 4.dp.toPx()
+                drawLine(
+                    noReply.copy(alpha = fraction),
+                    point + Offset(-d, -d), point + Offset(d, d), 2.dp.toPx()
+                )
+                drawLine(
+                    noReply.copy(alpha = fraction),
+                    point + Offset(-d, d), point + Offset(d, -d), 2.dp.toPx()
+                )
+            } else {
+                drawCircle(accent.copy(alpha = fraction), 5.dp.toPx(), point)
+                drawCircle(Color.White.copy(alpha = fraction * 0.9f), 2.dp.toPx(), point)
+            }
+            drawText(
+                textMeasurer = textMeasurer,
+                text = hop.index.toString(),
+                topLeft = point + Offset(8.dp.toPx(), -8.dp.toPx()),
+                style = TextStyle(color = labelColor.copy(alpha = fraction), fontSize = 11.sp)
+            )
         }
     }
+}
+
+/** Spherical interpolation between two locations; returns (latitude, longitude). */
+internal fun greatCirclePoint(
+    from: TraceLocation,
+    to: TraceLocation,
+    t: Double
+): Pair<Double, Double> {
+    val lat1 = Math.toRadians(from.latitude)
+    val lon1 = Math.toRadians(from.longitude)
+    val lat2 = Math.toRadians(to.latitude)
+    val lon2 = Math.toRadians(to.longitude)
+    val x1 = cos(lat1) * cos(lon1); val y1 = cos(lat1) * sin(lon1); val z1 = sin(lat1)
+    val x2 = cos(lat2) * cos(lon2); val y2 = cos(lat2) * sin(lon2); val z2 = sin(lat2)
+    val dot = (x1 * x2 + y1 * y2 + z1 * z2).coerceIn(-1.0, 1.0)
+    val angle = acos(dot)
+    if (angle < 1e-9) return from.latitude to from.longitude
+    val a = sin((1 - t) * angle) / sin(angle)
+    val b = sin(t * angle) / sin(angle)
+    val x = a * x1 + b * x2
+    val y = a * y1 + b * y2
+    val z = a * z1 + b * z2
+    val lat = Math.toDegrees(atan2(z, sqrt(x * x + y * y)))
+    val lon = Math.toDegrees(atan2(y, x))
+    return lat to lon
 }
