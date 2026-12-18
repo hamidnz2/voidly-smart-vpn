@@ -98,3 +98,8 @@ SHA-256 فایل دانلودشده با `SHA256SUMS.txt` همان artifact تط
 ## نتیجهٔ نهایی CI برای commit `e739a3d9fe862f3c8ff8f5273e517e26ad4761e4`
 
 دو run مربوط به همین commit موفق شدند: push `50351006778` و pull request `50351017061`. هر دو `verify`، `release-build` و Android integration را پاس کردند؛ مجموع checkهای PR برابر 6 موفق از 6 است. این نتایج build و آزمون CI فعلی را تأیید می‌کنند؛ آزمون گوشی واقعی انجام نشده است. گزارش پیشین در زمان pending بودن runها نوشته شده بود. اجرای محلی Gradle همچنان به‌علت Android SDK مفقود (`ANDROID_HOME`/`sdk.dir`) پیش از compile متوقف می‌شود. hash/build ref APKای که روی گوشی نصب شده دریافت نشده، پس نمی‌توان آن را به artifact یا commit خاصی نسبت داد.
+
+
+## پیگیری CI پس از commit گزارش‌ها `f462a9f9c2ebedd3f9e941aa2ef026676fcf765e`
+
+این commit فقط گزارش‌ها را تغییر داده است. push run `50352152891` هر سه check را پاس کرد. PR run `50352161714`: `verify` و `release-build` موفق، Android device integration ناموفق؛ `DeviceTest` با پیام «Process crashed» پایان یافت. Retry همان job نیز شکست را تکرار کرد؛ خروجی امن retry signal/module را مشخص نکرد، اما تلاش اولیه signal 11 در `libam-go.so` ثبت کرده بود. در مقابل، commit کد موتور `e739a3d9fe862f3c8ff8f5273e517e26ad4761e` هر شش check را در runهای push و PR پاس کرد. پس وضعیت فعلی PR برای head گزارش‌محور یک check ناموفق دارد؛ شواهد موجود آن را به تغییر گزارش‌ها نسبت نمی‌دهد. اجرای محلی Gradle هنوز پیش از compile به‌علت نبود Android SDK در Sandbox متوقف می‌شود.
