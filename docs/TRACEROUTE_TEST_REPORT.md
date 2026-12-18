@@ -11,7 +11,7 @@
 | کامپایل native | موفق برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` |
 
 ۲۳ هشدار lint در فایل‌ها و پیشنهادهای وابستگیِ ازپیش‌موجود پروژه هستند؛ هیچ هشدار lint از فایل‌های تازهٔ موتور Traceroute گزارش نشد. نسخهٔ Gradle، AGP، Kotlin یا وابستگی‌های برنامه برای رفع هشدارها تغییر داده نشدند.
-نتایج محلی بالا از اجرای متخصص Android است؛ در محیط بررسی Cue، Android SDK 36، Build Tools و NDK/CMake موجود نیستند و امکان تکرار مستقل build در همان محیط فراهم نبود. GitHub Actions `Android`، run `50327442764`، روی commit نهایی `044f6323a325d2f317bd0bbb82691ceaeb421c4a` موفق شد: verify/build/tests/lint، release/ABI buildها و Android integration job همگی سبز بودند.
+نتایج محلی بالا از اجرای متخصص Android است؛ در محیط بررسی Cue، Android SDK 36، Build Tools و NDK/CMake موجود نیستند و امکان تکرار مستقل build در همان محیط فراهم نبود. GitHub Actions `Android`، run `50328893476`، روی commit `41a5428f9b9e0e2d28c8ee7f8d5c86d43b79370f` موفق شد: verify/build/tests/lint، release/ABI buildها و Android integration job همگی سبز بودند.
 
 ## محیط ساخت
 
@@ -24,9 +24,9 @@
 
 ## APK آزمایشی
 
-فایل تحویلی: `Voidly-Smart-VPN-debug-ci.apk`، خروجی همان CI موفق روی commit نهایی
+فایل تحویلی: `Voidly-Smart-VPN-debug-ci.apk`، خروجی run `50328893476` روی commit `41a5428`
 اندازه: 67,397,557 بایت (حدود 64 MiB)
-SHA-256: `42075e97170e0765dfd41a8e68f60a65132ccaa640a6e3b2913bd0c1beb3e4e4`
+SHA-256: `2c7ae1f99f083c54470e5b25d330a0a989f31920d97c9949cefdccae1e6e6080`
 
 وجود `libvoidlytrace.so` در هر چهار ABI داخل APK بررسی شد.
 
@@ -61,9 +61,24 @@ SHA-256: `42075e97170e0765dfd41a8e68f60a65132ccaa640a6e3b2913bd0c1beb3e4e4`
 - `app/src/main/java/com/voidlysmart/Session.kt`
 - `app/src/main/java/com/voidlysmart/TraceModels.kt`
 - `app/src/main/java/com/voidlysmart/TraceNative.kt`
+- `app/src/main/java/com/voidlysmart/TraceDns.kt`
+- `app/src/main/java/com/voidlysmart/TraceSafetyPolicy.kt`
 - `app/src/main/java/com/voidlysmart/TunnelService.kt`
 - `app/src/test/java/com/voidlysmart/TraceRoutePolicyTest.kt`
+- `app/src/test/java/com/voidlysmart/TraceDnsTest.kt`
 - `docs/TRACEROUTE_API.md`
 - `docs/TRACEROUTE_TEST_REPORT.md`
 
 هیچ فایل رابط گرافیکی یا نقشه تغییر نکرد. این گزارش نتیجهٔ build و unit test را تأیید می‌کند؛ تست واقعی مسیر/ICMP روی دستگاه هنوز انجام نشده است.
+
+
+## اصلاحات پس از artifact مربوط به CI
+
+این بخش تغییرهای فعلی در working tree را ثبت می‌کند؛ نتایج build و APK بالا همچنان مربوط به commit `41a5428f9b9e0e2d28c8ee7f8d5c86d43b79370f` هستند و شامل تغییرهای زیر نیستند.
+
+- Hybrid DNS اضافه شد: API 29+ از `DnsResolver` محدود به `Network` با `CancellationSignal` استفاده می‌کند؛ API 24–28 از یک worker یگانه با صف صفر استفاده می‌کند. timeout DNS پنج ثانیه است و IP عددی مستقیم وارد مرحلهٔ DNS نمی‌شود.
+- لغو، timeout یا تغییر Network، نتیجهٔ دیررس DNS را کنار می‌گذارد. در API 24–28 لغو worker را interrupt می‌کند و Flow سریع برمی‌گردد، اما خود resolver مسدودکننده ممکن است تا بازگشت طبیعی در پس‌زمینه بماند؛ تست جدید اشغال worker واحد و جلوگیری از انباشت را پوشش می‌دهد.
+- DIRECT هنگام VPN فعال فقط وقتی مجاز است که session خود برنامه متصل و Lockdown خاموش باشد؛ API 30+ علاوه بر آن تطابق مثبت owner UID را می‌خواهد. در API 24–28 bypass مستقیم هنگام VPN فعال fail-closed است. حالت `VPN` نیز اکنون سرویس فعال همان برنامه و Session/موتور منطبق را لازم دارد و در API 30+ owner UID را تطبیق می‌دهد؛ `VPN` همچنان هرگز `protect()` نمی‌کند.
+- پیش از بازکردن socket و هر probe، Network، route، session و سیاست مالکیت دوباره بررسی می‌شوند. هر اجرا یک gate دارد که علامت‌گذاری callback تغییر شبکه، بررسی نهایی Network/route و ارسال probe را سری می‌کند. در `DIRECT` با VPN فعال، ارسال همچنین با قفل lifecycle سرویس از stop/revoke/teardown سری می‌شود. دو تست هم‌زمانی این ترتیب‌ها را می‌سنجند؛ `onRevoke()` و stop فوراً `stopping` و teardown پیش از native close مقدار `tearingDown` را ثبت می‌کنند؛ socket در `finally` بسته می‌شود.
+- مستندات و تست‌ها قرارداد UI را روشن می‌کنند: UI باید state محلی `CANCELLED` را پیش از لغو collector Job تنظیم کند؛ Flow snapshot نهایی `CANCELLED` نمی‌دهد.
+- موتور، helperها و تست‌های متمرکز با Kotlin compiler 2.0.21، Android API 34 و coroutines 1.10.2 کامپایل شدند؛ ۱۳ تست پاس شد، از جمله DNS/cancellation/late answers، bypass و مالکیت VPN، بستن سوکت، و دو تست هم‌زمانی برای تغییر شبکه و stop. harness برای وابستگی‌های اپ از stub موقت استفاده کرد؛ خود `TunnelService.kt` در آن کامپایل نشد، پس این نتیجه تست helper/policy است نه build کامل سرویس Android. اجرای `./gradlew testDebugUnitTest --no-daemon --console=plain` پیش از compile با خطای نبود Android SDK (`ANDROID_HOME` یا `sdk.dir`) متوقف شد؛ full Gradle suite، lint و APK تازه هنوز اعتبارسنجی نشده‌اند. APK موجود و SHA-256 بالای گزارش مربوط به CI قبلی است و این تغییرهای محلی را ندارد.
