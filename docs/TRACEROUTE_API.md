@@ -57,7 +57,7 @@ data class TraceMeasurement(
 )
 ```
 
-`TraceLocation` اختیاری است و طول/عرض جغرافیایی آن باید داخل محدودهٔ معتبر باشد. موتور محلی فعلی مکان hopها را حدس نمی‌زند و `location` را خالی می‌گذارد. `remoteOrigin` فقط برای نتیجهٔ probe راه‌دور است. `tunnelEngine` برای snapshotهای رهگیری داخل VPN می‌تواند `WIREGUARD` یا `AMNEZIAWG` باشد.
+`TraceLocation` اختیاری است و طول/عرض جغرافیایی آن باید داخل محدودهٔ معتبر باشد. موتور محلی فقط آدرس و RTT اندازه‌گیری‌شده را گزارش می‌کند و برای hopها مختصات حدس نمی‌زند؛ enrichment اختیاری با دیتابیس آفلاین مجاز بر عهدهٔ UI است و برای IP خصوصی یا ناشناخته، `location` باید خالی بماند. `remoteOrigin` فقط مختصات probe راه‌دور است، نه یک hop در مسیر. `tunnelEngine` برای snapshotهای رهگیری داخل VPN می‌تواند `WIREGUARD` یا `AMNEZIAWG` باشد.
 
 درخواست محلی مقصد دلخواه نمی‌گیرد تا UI نتواند مقصد ناخواسته‌ای را به موتور تحمیل کند. `DIRECT`، host مربوط به endpoint پروفایل VPN انتخاب‌شده را می‌گیرد. `VPN` مقصد ثابت IPv4 برابر `1.1.1.1` را می‌گیرد. `REMOTE` متعلق به `RemoteTraceroute` است و در `LocalTracerouteEngine` با `INVALID_MODE` رد می‌شود.
 
