@@ -194,3 +194,10 @@ TeleGeography cable layers CC BY-NC-SA 3.0 non-commercial — not bundled.
   fresh probe consent unchanged; blank only with real VPN exit IPv4.
 - Follow-up UI: origin violet/endpoint ring/intermediate primary/silent
   muted, reveal head+trail (reduced-motion snap), tap marker detail card.
+- Parity UI commits b8dbdd7 + acbdfda. Local assembleDebug+lintDebug passed
+  both (5m17s, 4m08s). CI PR run 50382562565 (b8dbdd7) completed success;
+  run 50383988273 (acbdfda) verify success, release/device running at record
+  time. APK SHA-256 33dd9da660bef702d1e1eafe44492530bf5375b98af0e6985bd4650cbd1cc87e
+  (matches SHA256SUMS.txt). Remaining: Cue engine items (Remote #ID replay,
+  blank exit-IP source, city GeoIP contract, hop timestamp), masking
+  decision, owner device acceptance. No merge/release.
