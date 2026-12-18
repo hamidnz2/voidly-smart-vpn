@@ -11,7 +11,7 @@
 | کامپایل native | موفق برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` |
 
 ۲۳ هشدار lint در فایل‌ها و پیشنهادهای وابستگیِ ازپیش‌موجود پروژه هستند؛ هیچ هشدار lint از فایل‌های تازهٔ موتور Traceroute گزارش نشد. نسخهٔ Gradle، AGP، Kotlin یا وابستگی‌های برنامه برای رفع هشدارها تغییر داده نشدند.
-این نتایج از اجرای متخصص Android است؛ در محیط بررسی Cue، Android SDK 36، Build Tools و NDK/CMake موجود نیستند و امکان تکرار مستقل build در همان محیط فراهم نبود. CI مخزن پس از push نیز اجرا می‌شود.
+نتایج محلی بالا از اجرای متخصص Android است؛ در محیط بررسی Cue، Android SDK 36، Build Tools و NDK/CMake موجود نیستند و امکان تکرار مستقل build در همان محیط فراهم نبود. GitHub Actions `Android`، run `50326098672`، روی commit `179e7c1cc3eb1837b5131dd22131ca8941feadcd` موفق شد: verify/build/tests/lint، release/ABI buildها و Android integration job همگی سبز بودند.
 
 ## محیط ساخت
 
@@ -34,7 +34,7 @@ SHA-256: `bbcf1379514f695aa47bdd13fc27b7cd40f753b4d323965df901888fe6e5a4d0`
 
 - **API 24 تا 36:** کد با `minSdk 24` و `compileSdk 36` build شده و lint موفق است؛ سازگاری APIها از روی سطح API و guardها بازبینی شده، اما ماتریس اجرا روی دستگاه/شبیه‌ساز API 24 تا 36 انجام نشده است. route type فقط از API 33 و با guard استفاده می‌شود.
 - **عدم خروج ناخواسته از تونل:** حالت VPN فقط وقتی نشست Voidly متصل و Android شبکهٔ VPN را فعال گزارش کند probe می‌فرستد؛ سوکت صریحاً به همان Network bind می‌شود و این مسیر `protect()` را فراخوانی نمی‌کند. حالت مستقیم، در صورت فعال‌بودن VPN خود برنامه، تنها با انتخاب شبکهٔ فیزیکی و `protect()` به‌صورت عمدی از تونل خارج می‌شود. خطای bind باعث توقف می‌شود و default-network fallback وجود ندارد.
-- **قطع VPN/تغییر شبکه:** از دست‌رفتن Network انتخاب‌شده، حذف route یا ناسازگاری وضعیت نشست در رهگیری VPN باعث پایان با `NETWORK_CHANGED` می‌شود. در حالت مستقیم، از دست‌رفتن شبکهٔ فیزیکی انتخاب‌شده نیز عملیات را متوقف می‌کند؛ موتور برای ادامه روی Mobile Data به شبکهٔ دیگری جابه‌جا نمی‌شود. اگر Android تونل VPN را حین تغییر Wi‑Fi به Mobile Data زنده نگه دارد، سوکت همچنان به Network VPN مقید است؛ در صورت ازبین‌رفتن همان VPN Network رهگیری متوقف می‌شود.
+- **قطع VPN/تغییر شبکه:** عوض‌شدن Network پیش‌فرض Android، از دست‌رفتن Network انتخاب‌شده، حذف route یا ناسازگاری وضعیت نشست باعث پایان با `NETWORK_CHANGED` می‌شود. موتور برای ادامه روی شبکهٔ دیگری مهاجرت نمی‌کند. اگر Android همان Network VPN و default Network را هنگام جابه‌جایی شبکهٔ زیرین حفظ کند، سوکت به همان VPN Network می‌ماند.
 - **Split Tunneling:** اگر ترافیک این برنامه از VPN عبور نکند، حالت VPN رد می‌شود؛ مقصد پیش از ارسال probe با routeهای Network سنجیده می‌شود.
 - **WireGuard/AmneziaWG:** موتور فعال از نشست موجود خوانده و در `tunnelEngine` درج می‌شود؛ probeها از Network اندروید همان VPN عبور می‌کنند و مسیر start/stop یا تنظیم خود تونل را تغییر نمی‌دهند.
 - **لغو:** لغو Flow به `CancellationException` تبدیل می‌شود؛ `finally` سوکت native را می‌بندد و Network callback را unregister می‌کند. انتظار native حداکثر ۱۰۰ ms است.

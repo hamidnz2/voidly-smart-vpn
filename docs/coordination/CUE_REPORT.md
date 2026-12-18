@@ -3,7 +3,7 @@
 تاریخ: 2026-12-18
 شاخه: `feature/cue-trace-engine`
 پایه: `feature/traceroute`، commit `f8c220afbda0d177d2c6dd2561e2857da663a9d9`
-این گزارش همراه نخستین commit شاخه منتشر می‌شود؛ نتیجهٔ CI و لینک Draft PR در گزارش بعدی ثبت می‌شوند.
+Commit اجرای موتور: `179e7c1cc3eb1837b5131dd22131ca8941feadcd`.
 
 ## انجام‌شده
 
@@ -16,7 +16,7 @@
 ## تست و بازبینی
 
 - متخصص Android گزارش کرده است: `assembleDebug` موفق؛ `testDebugUnitTest` موفق با ۵۳ تست؛ `lintDebug` موفق با ۰ خطا و ۲۳ هشدار پروژه؛ native build برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` موفق.
-- این build در محیط متخصص Android اجرا شد؛ در محیط Cue، Android SDK 36، Build Tools و NDK/CMake حاضر نیستند و build مستقل از این clone ممکن نبود. push شاخه CI مخزن را فعال خواهد کرد.
+- این build در محیط متخصص Android اجرا شد؛ در محیط Cue، Android SDK 36، Build Tools و NDK/CMake حاضر نیستند و build مستقل از این clone ممکن نبود. GitHub Actions `Android`، run `50326098672`، روی commit بالا با موفقیت تمام شد: verify/build/tests/lint، buildهای release و ABI، و integration job موفق بودند. Actions دو هشدار نگهداری برای Node.js 20 و `setup-java@v4` نشان داد؛ تست را مسدود نکردند.
 - تست گوشی واقعی، emulator و مسیر ICMP error-queue روی Android انجام نشده است. برای WireGuard/AWG و حالت‌های split-tunnel، IPv4/IPv6، لغو و تغییر Wi‑Fi/Mobile Data هنوز آزمون دستگاه لازم است.
 - بازبینی کد و مستندات: route/socket به Network انتخاب‌شده مقید است؛ مسیر VPN از `protect()` استفاده نمی‌کند؛ تغییر Network پیش‌فرض Android، فقدان route و قطع Network انتخاب‌شده در میانهٔ کار خطای `NETWORK_CHANGED` می‌دهد و هیچ مهاجرتی به شبکهٔ دیگر انجام نمی‌شود. این guard در دور نهایی بازبینی به کد اضافه و قرارداد هم‌راستا شد؛ بررسی از روی سورس است، نه آزمون runtime.
 
@@ -38,4 +38,4 @@
 ## موانع و گام بعدی
 
 - در مخزن Android، Issue باز یا تخصیص‌یافتهٔ مرتبط پیدا نشد؛ بنابراین Issue تازه ساخته نشد و کامنت Issue ثبت نشده است.
-- پس از `git diff --check` و ثبت commit، شاخهٔ اختصاصی Push می‌شود تا CI همین commit را بسازد و بیازماید؛ سپس Draft PR به مقصد `feature/traceroute` ساخته می‌شود. Merge بدون تأیید مالک انجام نمی‌شود.
+- شاخهٔ اختصاصی push شده و Draft PR به `feature/traceroute` ساخته شده است: https://github.com/hamidnz2/voidly-smart-vpn/pull/2 . هیچ Issue مرتبطی پیدا نشد. Merge بدون تأیید مالک انجام نمی‌شود.
