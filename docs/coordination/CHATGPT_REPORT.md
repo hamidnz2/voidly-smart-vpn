@@ -11,25 +11,24 @@
 - Cue's read-only Windows `init` comparison reports Windows local tracing is IPv4-only: DIRECT uses `Ping` with the default route; VPN uses the unique Voidly adapter and `IcmpSendEcho2Ex` with its IPv4 source. It checks session/link/mode per hop and closes handles; IPv6 and explicit split-tunnel protection were not found. Windows RemoteTrace is separate, consent-based Globalping, not device routing.
 
 ### In progress
-- Cue is applying/reviewing the local engine patch and is expected to push only to `feature/cue-trace-engine`, update the report SHA and changed-file list, and open a draft PR to `feature/traceroute` when ready.
-- ChatGPT will review the pushed diff and integration/security boundaries. As of the latest check, `feature/cue-trace-engine` was not visible on GitHub and no draft PR existed, so no remote diff was available to review.
+- Cue pushed `feature/cue-trace-engine`; Draft PR #2 targets `feature/traceroute`. ChatGPT reviewed head `41a5428f9b9e0e2d28c8ee7f8d5c86d43b79370f` against base `f8c220afbda0d177d2c6dd2561e2857da663a9d9`; see the read-only review section below.
 
 ### Files changed
 - `docs/coordination/CHATGPT_REPORT.md` only, on `feature/chatgpt-coordination`.
 
 ### Build and tests
-- Android specialist reports local `assembleDebug`, `testDebugUnitTest`, and `lintDebug` passed: 53 tests passed, lint had 0 errors and 23 warnings. This was not independently verified by ChatGPT; a fresh shell could not locate the SDK, and the report's APK SHA was stale. Specialist handed the patch and test summary to Cue; there is not yet a verified pushed artifact on the engine branch.
+- Android specialist reports local `assembleDebug`, `testDebugUnitTest`, and `lintDebug` passed: 53 tests passed, lint had 0 errors and 23 warnings; ChatGPT did not independently reproduce those local runs. Current PR CI run `50328893476` on head `41a5428…` passed `verify`, `release-build`, and `device`. Earlier APK run/SHA provenance is recorded in the review section below.
 - ChatGPT has not run a build or tests in this coordination-only step.
 
 ### Blockers and dependencies
 - `AGENTS.md` and `docs/coordination` do not exist on `feature/traceroute`; central copies live on `coordination/ai-team`.
 - No ChatGPT-assigned GitHub issue was found. Work is defined in the central `TASKS.md`.
-- Muse is the UI owner but is not a member of the current group; direct UI coordination depends on adding Muse or receiving the correct agent identity.
+- Muse is the UI owner but is not in the current group; the owner has been told Muse must be added before UI coordination can proceed.
 - Device-level traceroute, API 24–36 behavior, VPN/WireGuard/AWG routing, split tunneling, IPv4/IPv6/DNS, network changes, cancellation/resource cleanup, and leak prevention remain unverified on real devices.
-- Cue owns canonical `docs/TRACEROUTE_API.md`. Shared contract: cumulative `Flow<TraceMeasurement>` snapshots; DIRECT to selected VPN endpoint on physical network; VPN only to `1.1.1.1` on the VPN network; no `protect()` or default-network fallback; fail closed on binding/network changes; cancellation closes sockets/workers. Preserve minSdk 24.
+- Cue owns canonical `docs/TRACEROUTE_API.md`. Shared contract: cumulative `Flow<TraceMeasurement>` snapshots; DIRECT to the selected VPN endpoint on a physical network; VPN only to `1.1.1.1` on the VPN network; no `protect()` unless an explicit exception receives project-owner approval; no default-network fallback; fail closed on binding/network changes; cancellation closes sockets/workers. Preserve minSdk 24. The limited DIRECT-only exception proposal remains pending confirmation; see the review section.
 
 ### Next steps
-- Wait for Cue's pushed branch and draft PR, then review exact commit/files and updated artifact/test report. Keep ChatGPT changes on `feature/chatgpt-coordination`, open a draft integration PR against `feature/traceroute` only when there is a concrete integration change, and never merge without owner approval.
+- After explicit owner approval of the contract, Cue should align the canonical API and security tests to the decision. After fixes, build a new APK from the last commit and record its full SHA-256 and CI run ID. Keep PR #2 Draft; do not merge without owner approval. UI coordination depends on adding Muse to the current group.
 
 ## [ChatGPT] 2026-12-18 — Read-only review of Cue engine PR #2
 
@@ -40,7 +39,11 @@
 ### Source-level follow-up
 - **VPN ownership/revoke race:** `chooseNetwork()` uses active `TRANSPORT_VPN`, a connected session with a non-null tunnel engine, and non-null `TunnelService.activeInstance`; it does not positively match the active VPN network to this app's service/session. During a transition or revoke, this may misidentify an unrelated VPN. This is a potential race, not an observed failure.
 - **Cancellation during DNS:** `Network.getAllByName()` is a blocking call before the socket is opened, and cancellation is not checked during resolution. Cancellation can therefore be delayed until resolution returns, while no socket is open.
-- **`protect()` contract:** The source calls `protect()` only in DIRECT mode when a VPN is active, after selecting/binding the physical network; VPN mode does not call it. Contract interpretation remains unresolved pending explicit owner confirmation. Although the current `DECISIONS.md` contains DIRECT-only exception language, the latest instruction says approval is still being confirmed; this review does not treat the exception as approved.
+- **`protect()` contract:** The source calls `protect()` only in DIRECT mode when a VPN is active, after selecting/binding the physical network; VPN mode does not call it. The owner's latest proposal is limited to this DIRECT-only case and conditional on explicit project-owner approval. The owner has been asked to confirm whether that message constitutes approval; until confirmed, this review does not treat the exception as approved.
+
+### Pending platform-specific decisions
+- **VPN ownership guard:** Cue reports `NetworkCapabilities.getOwnerUid()` is available from API 30 and could support a positive ownership guard there, but API 24–29 lack it. The unresolved choice is to fail closed when a VPN is detected on those older APIs, or accept that `TRANSPORT_VPN` plus connected session and non-null `activeInstance` is not positive ownership proof. No choice is made here.
+- **DNS cancellation on API 24–28:** Cue reports `DnsResolver.query(Network, ..., CancellationSignal, ...)` is available from API 29 and supports cancellation. API 24–28 still use blocking `Network.getAllByName()`, which can delay coroutine cancellation before any socket or probe opens. Cue has asked whether to retain this documented pre-socket caveat or fail closed/disable hostname lookup; the owner decision is pending.
 
 ### Earlier APK provenance
 - APK SHA-256 `42075e97170e0765dfd41a8e68f60a65132ccaa640a6e3b2913bd0c1beb3e4e4` is from earlier Actions run `50327442764` on `044f6323a325d2f317bd0bbb82691ceaeb421c4a`, not from the current PR-triggered run. The engine source at `044f632` matches `179e7c1`; changes from `044f632` through the current PR head are limited to traceroute/Cue reports and documentation.
