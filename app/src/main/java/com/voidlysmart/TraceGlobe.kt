@@ -14,7 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import android.provider.Settings
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -52,11 +57,31 @@ fun TraceGlobe(
     contentDescription: String = "Traceroute globe"
 ) {
     val located = hops.filter { it.location != null }
+    val context = LocalContext.current
+    // Respect reduced motion: when the system animator scale is off, hops
+    // appear immediately instead of animating.
+    val reducedMotion = remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) == 0f
+    }
     val progress by animateFloatAsState(
         targetValue = located.size.toFloat(),
-        animationSpec = tween(650),
+        animationSpec = tween(if (reducedMotion) 0 else 650),
         label = "trace reveal"
     )
+    var landRings by remember { mutableStateOf<List<List<Pair<Double, Double>>>>(emptyList()) }
+    LaunchedEffect(context) {
+        landRings = withContext(Dispatchers.IO) {
+            runCatching {
+                context.assets.open("land110.txt").bufferedReader().use {
+                    parseLandRings(it.readText())
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
     val accent = MaterialTheme.colorScheme.primary
     val noReply = MaterialTheme.colorScheme.error
     val sphere = MaterialTheme.colorScheme.surfaceVariant
@@ -119,6 +144,24 @@ fun TraceGlobe(
         }
 
         drawCircle(sphere, radius, center)
+        // Natural Earth land polygons (public domain), clipped at the limb.
+        val landFill = accent.copy(alpha = 0.16f)
+        val landStroke = accent.copy(alpha = 0.38f)
+        for (ring in landRings) {
+            val clipped = clipToVisibleHemisphere(
+                ring.map { (lon, lat) -> toCameraPoint(lon, lat, centerLat, centerLon) }
+            )
+            if (clipped.size < 3) continue
+            val path = Path()
+            clipped.forEachIndexed { i, point ->
+                val px = center.x + (radius * point.x).toFloat()
+                val py = center.y - (radius * point.y).toFloat()
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            path.close()
+            drawPath(path, landFill)
+            drawPath(path, landStroke, style = Stroke(1.dp.toPx()))
+        }
         for (lat in -60..60 step 30) {
             var last: Offset? = null
             for (lon in -180..180 step 3) {

@@ -90,6 +90,26 @@ class TraceUiTest {
         assertEquals(TraceStatus.FAILED, controller.measurement.value?.status)
     }
 
+    @Test fun landRingsParseAndClip() {
+        val rings = parseLandRings("0.00,0.00 10.00,0.00 10.00,10.00\nbad line\n")
+        assertEquals(1, rings.size)
+        assertEquals(3, rings[0].size)
+        // Square centred on the viewer stays whole; centred opposite vanishes.
+        val front = listOf(-10.0 to -10.0, 10.0 to -10.0, 10.0 to 10.0, -10.0 to 10.0)
+            .map { (lon, lat) -> toCameraPoint(lon, lat, 0.0, 0.0) }
+        assertEquals(4, clipToVisibleHemisphere(front).size)
+        val back = front.map { it.copy(z = -it.z) }
+        assertEquals(0, clipToVisibleHemisphere(back).size)
+        // Half-visible polygon is clipped to the limb, all z >= 0.
+        val half = listOf(
+            CameraPoint(-0.5, -0.5, 0.5), CameraPoint(0.5, -0.5, -0.5),
+            CameraPoint(0.5, 0.5, -0.5), CameraPoint(-0.5, 0.5, 0.5)
+        )
+        val clipped = clipToVisibleHemisphere(half)
+        assertTrue(clipped.isNotEmpty())
+        assertTrue(clipped.all { it.z >= 0 })
+    }
+
     @Test fun greatCircleMidpoint() {
         val (lat, lon) = greatCirclePoint(
             TraceLocation("a", 0.0, 0.0),

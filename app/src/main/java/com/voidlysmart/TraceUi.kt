@@ -99,12 +99,15 @@ class TraceController(
         }
     }
 
-    /** Cancels collection; the engine must stop measuring on cancellation. */
+    /**
+     * Sets CANCELLED first, then cancels collection (coordination decision);
+     * the engine must stop measuring on cancellation.
+     */
     fun stop() {
+        _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
+        _running.value = false
         job?.cancel()
         job = null
-        _running.value = false
-        _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
     }
 
     private fun enrich(measurement: TraceMeasurement): TraceMeasurement {

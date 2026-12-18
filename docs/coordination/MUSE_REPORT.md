@@ -130,3 +130,17 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
 - DIRECT outside-tunnel disclosure is shown in the UI (fa/en); protect()
   itself is engine-side (Cue) and not used by UI code. PR #3 remains draft;
   no merge.
+
+### Owner-approved integration decisions applied (2026-12-18, 9392a57)
+- Natural Earth 110m land polygons (public domain) added as
+  assets/land110.txt (128 rings, coordinates rounded to 2 dp) with
+  assets/LAND-LICENSE.txt provenance; rendered on the globe with
+  hemisphere clipping at the limb. TeleGeography cable layers omitted.
+- Reduced motion respected: system animator scale 0 disables the hop
+  reveal animation. Globe rotate/zoom animations preserved otherwise.
+- UI stop() now sets CANCELLED before cancelling the collector.
+- GeoIP remains optional on-demand download (not bundled); unknown hop
+  locations remain unknown. Top-level page navigation + engine wiring +
+  duplicate-model removal remain ChatGPT integration stage.
+- Local assembleDebug BUILD SUCCESSFUL (2m32s) after these changes;
+  full tests/lint via GitHub Actions on push.
