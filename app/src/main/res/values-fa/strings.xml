@@ -192,4 +192,17 @@
     <string name="trace_direct_note">حالت مستقیم خارج از تونل VPN و روی شبکه فیزیکی شما، به سمت endpoint سرور انتخاب‌شده اجرا می‌شود.</string>
     <string name="trace_vpn_note">حالت VPN داخل تونل و به سمت 1.1.1.1 اندازه‌گیری می‌کند.</string>
     <string name="trace_approx">موقعیت تقریبی کشور</string>
+    <string name="trace_action">رهگیری</string>
+    <string name="trace_cancel">لغو</string>
+    <string name="trace_live">زنده</string>
+    <string name="trace_next_in">بعدی تا %1$d ثانیه</string>
+    <string name="trace_hop_n">رهگیری گام %1$d</string>
+    <string name="trace_stats">%1$d/%2$d پاسخ · %3$d روی نقشه</string>
+    <string name="trace_target_line">مقصد: %1$s</string>
+    <string name="trace_origin_hop">مبدأ پروب</string>
+    <string name="trace_map_caption">تخمینی · موقعیت تقریبی کشور</string>
+    <string name="trace_error_no_network">شبکه فیزیکی مناسب پیدا نشد</string>
+    <string name="trace_error_no_vpn">ابتدا VPN را وصل کنید</string>
+    <string name="trace_error_no_server">ابتدا پروفایل ذخیره‌شده را انتخاب کنید</string>
+    <string name="trace_error_generic">رهگیری ناموفق (%1$s)</string>
 </resources>

@@ -84,7 +84,10 @@ fun TraceGlobe(
             }.getOrDefault(emptyList())
         }
     }
-    val accent = MaterialTheme.colorScheme.primary
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    // Windows parity palette (design tokens): primary mint, muted slate.
+    val accent = if (dark) Color(0xFF00D4AA) else Color(0xFF006B57)
+    val onAccent = if (dark) Color(0xFF071B19) else Color.White
     val noReply = MaterialTheme.colorScheme.error
     val sphere = MaterialTheme.colorScheme.surfaceVariant
     val grid = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
@@ -105,8 +108,9 @@ fun TraceGlobe(
     // Once the route is found, frame its region: animate centre + zoom to
     // fit all located hops, unless the user has taken over the camera.
     val routeFound = status == TraceStatus.REACHED || status == TraceStatus.UNCONFIRMED
+    // Windows parity: remote refits as hops arrive; fit during the run too.
     LaunchedEffect(routeFound, located.size) {
-        if (!routeFound || userMoved) return@LaunchedEffect
+        if (userMoved || located.size < 2) return@LaunchedEffect
         val fit = fitRouteCamera(
             located.mapNotNull { it.location?.let { loc -> loc.latitude to loc.longitude } }
         ) ?: return@LaunchedEffect
@@ -120,7 +124,7 @@ fun TraceGlobe(
             val startLon = centerLon
             val startZoom = zoom
             val anim = androidx.compose.animation.core.Animatable(0f)
-            anim.animateTo(1f, tween(900)) {
+            anim.animateTo(1f, tween(if (routeFound) 900 else 600)) {
                 val t = value
                 centerLat = startLat + (targetLat - startLat) * t
                 centerLon = startLon + (targetLon - startLon) * t
@@ -141,7 +145,7 @@ fun TraceGlobe(
                     userMoved = true
                     centerLon -= pan.x * 0.3 / zoom
                     centerLat = (centerLat + pan.y * 0.3 / zoom).coerceIn(-80.0, 80.0)
-                    zoom = (zoom * gestureZoom).coerceIn(0.7f, 3.5f)
+                    zoom = (zoom * gestureZoom).coerceIn(0.7f, 6f)
                 }
             }
             .pointerInput(Unit) {
@@ -226,21 +230,21 @@ fun TraceGlobe(
                 val prev = last
                 if (prev != null && next != null) {
                     drawLine(
-                        color = accent.copy(alpha = 0.25f),
+                        color = accent.copy(alpha = 0.18f),
                         start = prev,
                         end = next,
-                        strokeWidth = 7.dp.toPx()
+                        strokeWidth = 5.dp.toPx()
                     )
+                    // Windows parity: dashed primary route line; wider dash
+                    // where it spans hops with unknown location.
                     drawLine(
                         color = accent,
                         start = prev,
                         end = next,
-                        strokeWidth = 3.dp.toPx(),
-                        pathEffect = if (dashed) {
-                            PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-                        } else {
-                            null
-                        }
+                        strokeWidth = 1.6.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            if (dashed) floatArrayOf(2f, 10f) else floatArrayOf(6f, 4f)
+                        )
                     )
                 }
                 last = next
@@ -256,30 +260,59 @@ fun TraceGlobe(
             val fraction = (progress - cluster.firstOrder).coerceIn(0f, 1f)
             if (fraction <= 0f) return@forEachIndexed
             val silent = cluster.hops.all { it.address == null && it.index > 0 }
-            val markerRadius = (5 + min(cluster.hops.size - 1, 3)).dp.toPx()
+            // Windows parity: 14dp numbered primary circle.
+            val markerRadius = (7 + min(cluster.hops.size - 1, 3)).dp.toPx()
             if (silent) {
                 drawCircle(noReply.copy(alpha = fraction), markerRadius + 1.dp.toPx(), point, style = Stroke(2.dp.toPx()))
                 val d = 4.dp.toPx()
                 drawLine(noReply.copy(alpha = fraction), point + Offset(-d, -d), point + Offset(d, d), 2.dp.toPx())
                 drawLine(noReply.copy(alpha = fraction), point + Offset(-d, d), point + Offset(d, -d), 2.dp.toPx())
             } else {
-                drawCircle(accent.copy(alpha = fraction * 0.3f), markerRadius + 5.dp.toPx(), point)
+                drawCircle(accent.copy(alpha = fraction * 0.3f), markerRadius + 4.dp.toPx(), point)
                 drawCircle(accent.copy(alpha = fraction), markerRadius, point)
-                drawCircle(Color.White.copy(alpha = fraction * 0.9f), 2.dp.toPx(), point)
             }
             if (cluster.hops.size > 1) {
                 drawCircle(accent.copy(alpha = fraction * 0.7f), markerRadius + 8.dp.toPx(), point, style = Stroke(1.5.dp.toPx()))
             }
             val label = cluster.hops.joinToString("·") { it.index.toString() }
-            val measured = textMeasurer.measure(label, TextStyle(fontSize = 11.sp))
-            val labelX = (point.x + 10.dp.toPx()).coerceAtMost(size.width - measured.size.width - 4.dp.toPx())
-            val labelY = (point.y - measured.size.height / 2f).coerceIn(2.dp.toPx(), size.height - measured.size.height - 2.dp.toPx())
+            val numStyle = TextStyle(
+                color = (if (silent) labelColor else onAccent).copy(alpha = fraction),
+                fontSize = if (cluster.hops.size > 2) 7.sp else 8.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+            )
+            val measured = textMeasurer.measure(label, numStyle)
             drawText(
                 textMeasurer = textMeasurer,
                 text = label,
-                topLeft = Offset(labelX, labelY),
-                style = TextStyle(color = labelColor.copy(alpha = fraction), fontSize = 11.sp)
+                topLeft = Offset(
+                    point.x - measured.size.width / 2f,
+                    point.y - measured.size.height / 2f
+                ),
+                style = numStyle
             )
+            // Windows parity: city label on first/last located hop.
+            val isEdge = ci == 0 || ci == clusters.lastIndex
+            val city = cluster.hops.first().location?.city
+            if (isEdge && city != null && clusters.size > 1) {
+                val cityStyle = TextStyle(color = labelColor.copy(alpha = fraction), fontSize = 10.sp)
+                val cm = textMeasurer.measure(city, cityStyle)
+                val cx = (point.x - cm.size.width / 2f)
+                    .coerceIn(2.dp.toPx(), size.width - cm.size.width - 2.dp.toPx())
+                val cy = if (point.y > size.height * 0.72f) {
+                    point.y - markerRadius - cm.size.height - 6.dp.toPx()
+                } else {
+                    point.y + markerRadius + 4.dp.toPx()
+                }
+                drawRoundRect(
+                    color = sphere.copy(alpha = fraction * 0.92f),
+                    topLeft = Offset(cx - 4.dp.toPx(), cy - 2.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(
+                        cm.size.width + 8.dp.toPx(), cm.size.height + 4.dp.toPx()
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+                )
+                drawText(textMeasurer, city, Offset(cx, cy), cityStyle)
+            }
         }
     }
 }

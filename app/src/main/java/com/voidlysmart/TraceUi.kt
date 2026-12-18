@@ -11,6 +11,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -166,6 +175,10 @@ fun TraceScreen(
     var remoteCity by remember { mutableStateOf("Tehran") }
     var remoteConsent by remember { mutableStateOf(false) }
     var targetError by remember { mutableStateOf(false) }
+    // Windows parity: Live repeat for VPN mode (15s countdown between runs).
+    var live by remember { mutableStateOf(false) }
+    var liveCountdown by remember { mutableStateOf(0) }
+    val scrollState = rememberScrollState()
 
     fun start() {
         if (mode == TraceMode.REMOTE && target.isBlank()) {
@@ -182,8 +195,27 @@ fun TraceScreen(
         )
     }
 
+    LaunchedEffect(live, running, mode) {
+        if (!live || mode != TraceMode.VPN) { liveCountdown = 0; return@LaunchedEffect }
+        if (!running && measurement != null) {
+            for (sec in 15 downTo 1) {
+                liveCountdown = sec
+                kotlinx.coroutines.delay(1000)
+                if (!live) break
+            }
+            liveCountdown = 0
+            if (live && !running) start()
+        }
+    }
+    // Windows parity: hop list auto-scrolls as hops arrive.
+    LaunchedEffect(measurement?.hops?.size) {
+        if ((measurement?.hops?.size ?: 0) > 0) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
+        modifier.fillMaxSize().verticalScroll(scrollState).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (mode == TraceMode.DIRECT) {
@@ -218,20 +250,17 @@ fun TraceScreen(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = mode == TraceMode.DIRECT,
-                onClick = { mode = TraceMode.DIRECT },
-                enabled = !running,
+                onClick = { if (mode != TraceMode.DIRECT) { controller.stop(); live = false }; mode = TraceMode.DIRECT },
                 label = { Text(stringResource(R.string.trace_mode_direct)) }
             )
             FilterChip(
                 selected = mode == TraceMode.VPN,
-                onClick = { mode = TraceMode.VPN },
-                enabled = !running,
+                onClick = { if (mode != TraceMode.VPN) { controller.stop(); live = false }; mode = TraceMode.VPN },
                 label = { Text(stringResource(R.string.trace_mode_vpn)) }
             )
             FilterChip(
                 selected = mode == TraceMode.REMOTE,
-                onClick = { mode = TraceMode.REMOTE },
-                enabled = !running,
+                onClick = { if (mode != TraceMode.REMOTE) { controller.stop(); live = false }; mode = TraceMode.REMOTE },
                 label = { Text(stringResource(R.string.trace_mode_remote)) }
             )
         }
@@ -262,22 +291,37 @@ fun TraceScreen(
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Windows parity: single Trace/Cancel toggle button.
             Button(
-                onClick = { start() },
-                enabled = !running && (mode != TraceMode.REMOTE || remoteConsent)
+                onClick = { if (running) { live = false; controller.stop() } else start() },
+                enabled = running || mode != TraceMode.REMOTE || remoteConsent
             ) {
-                Text(stringResource(R.string.trace_start))
+                Text(
+                    stringResource(
+                        if (running) R.string.trace_cancel else R.string.trace_action
+                    )
+                )
             }
-            OutlinedButton(onClick = { controller.stop() }, enabled = running) {
-                Text(stringResource(R.string.trace_stop))
+            if (mode == TraceMode.VPN) {
+                OutlinedButton(
+                    onClick = {
+                        live = !live
+                        if (live && !running) start()
+                    }
+                ) {
+                    Text(
+                        stringResource(R.string.trace_live) +
+                            if (live) " ✓" else ""
+                    )
+                }
             }
-            OutlinedButton(
-                onClick = { start() },
-                enabled = !running && measurement != null &&
-                    (mode != TraceMode.REMOTE || remoteConsent)
-            ) {
-                Text(stringResource(R.string.trace_rerun))
-            }
+        }
+        if (live && liveCountdown > 0) {
+            Text(
+                stringResource(R.string.trace_next_in, liveCountdown),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         if (engine == null && mode != TraceMode.REMOTE) {
             Text(
@@ -287,11 +331,22 @@ fun TraceScreen(
             )
         }
         measurement?.let { current ->
+            val answered = current.hops.count { it.rttMillis != null }
+            val mapped = current.hops.count { it.location != null }
             Text(
-                text = stringResource(current.status.titleRes()) +
-                    (current.remoteOrigin?.let {
-                        " · " + stringResource(R.string.trace_origin, it)
-                    } ?: ""),
+                text = when {
+                    current.status == TraceStatus.RUNNING && current.hops.isNotEmpty() ->
+                        stringResource(R.string.trace_hop_n, current.hops.size)
+                    else -> stringResource(current.status.titleRes())
+                } + (current.remoteOrigin?.let {
+                    " · " + stringResource(R.string.trace_origin, it)
+                } ?: "") + if (current.hops.isNotEmpty()) {
+                    "  ·  " + stringResource(
+                        R.string.trace_stats, answered, current.hops.size, mapped
+                    )
+                } else {
+                    ""
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = when (current.status) {
                     TraceStatus.REACHED -> MaterialTheme.colorScheme.primary
@@ -299,10 +354,39 @@ fun TraceScreen(
                     else -> MaterialTheme.colorScheme.onSurface
                 }
             )
+            if (current.target.isNotBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        stringResource(R.string.trace_target_line, current.target),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            current.error?.let { error ->
+                Text(
+                    text = when (error) {
+                        TraceError.NO_NETWORK ->
+                            stringResource(R.string.trace_error_no_network)
+                        TraceError.NO_VPN -> stringResource(R.string.trace_error_no_vpn)
+                        TraceError.NO_SERVER ->
+                            stringResource(R.string.trace_error_no_server)
+                        else -> stringResource(R.string.trace_error_generic, error.name)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            if (current.hops.isNotEmpty()) TraceHopRail(current.hops)
             TraceGlobe(
                 hops = current.hops,
                 status = current.status,
                 contentDescription = stringResource(R.string.trace_globe_desc)
+            )
+            Text(
+                stringResource(R.string.trace_map_caption),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 stringResource(R.string.trace_drag_hint),
@@ -342,7 +426,13 @@ private fun TraceHopRow(hop: TraceHop) {
             Column(Modifier.weight(1f)) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
-                        hop.address ?: stringResource(R.string.probe_silent),
+                        hop.address ?: stringResource(
+                            if (hop.index == 0) {
+                                R.string.trace_origin_hop
+                            } else {
+                                R.string.probe_silent
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontFamily = FontFamily.Monospace,
                         softWrap = true,
@@ -357,7 +447,7 @@ private fun TraceHopRow(hop: TraceHop) {
                 }
                 Text(
                     hop.location?.let { location ->
-                        stringResource(
+                        "≈ " + stringResource(
                             R.string.trace_location,
                             location.city,
                             String.format(Locale.US, "%.2f", location.latitude),
@@ -390,4 +480,49 @@ private fun TraceStatus.titleRes(): Int = when (this) {
     TraceStatus.UNCONFIRMED -> R.string.trace_status_unconfirmed
     TraceStatus.CANCELLED -> R.string.trace_status_cancelled
     TraceStatus.FAILED -> R.string.trace_status_failed
+}
+
+/**
+ * Windows parity hop rail: numbered circles joined by a violet wire;
+ * silent hops are muted hollow circles.
+ */
+@Composable
+private fun TraceHopRail(hops: List<TraceHop>) {
+    val dark = isSystemInDarkTheme()
+    val primary = if (dark) Color(0xFF00D4AA) else Color(0xFF006B57)
+    val onPrimary = if (dark) Color(0xFF071B19) else Color.White
+    val wire = if (dark) Color(0xFF818CF8) else Color(0xFF6366F1)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            hops.forEachIndexed { i, hop ->
+                if (i > 0) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.width(12.dp).height(2.dp).background(wire)
+                    )
+                }
+                val silent = hop.rttMillis == null && hop.index > 0
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (silent) Color.Transparent else primary)
+                        .border(
+                            1.dp,
+                            if (silent) muted else primary,
+                            androidx.compose.foundation.shape.CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        hop.index.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (silent) muted else onPrimary
+                    )
+                }
+            }
+        }
+    }
 }

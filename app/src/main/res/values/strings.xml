@@ -192,4 +192,17 @@
     <string name="trace_direct_note">Direct mode runs outside the VPN tunnel, on your physical network, toward the selected server endpoint.</string>
     <string name="trace_vpn_note">VPN mode measures inside the tunnel toward 1.1.1.1.</string>
     <string name="trace_approx">Approximate country position</string>
+    <string name="trace_action">Trace</string>
+    <string name="trace_cancel">Cancel</string>
+    <string name="trace_live">Live</string>
+    <string name="trace_next_in">Next in %1$d s</string>
+    <string name="trace_hop_n">Tracing hop %1$d</string>
+    <string name="trace_stats">%1$d/%2$d answered · %3$d mapped</string>
+    <string name="trace_target_line">Target: %1$s</string>
+    <string name="trace_origin_hop">Probe origin</string>
+    <string name="trace_map_caption">Estimated · approximate country position</string>
+    <string name="trace_error_no_network">No suitable physical network</string>
+    <string name="trace_error_no_vpn">Connect the VPN first</string>
+    <string name="trace_error_no_server">Select a saved profile first</string>
+    <string name="trace_error_generic">Trace failed (%1$s)</string>
 </resources>

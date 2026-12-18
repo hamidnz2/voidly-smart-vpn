@@ -162,3 +162,28 @@ Owner: Muse. Branch: feature/muse-trace-ui. Base: feature/traceroute (f8c220a).
 - Local assembleDebug + lintDebug passed; unit tests via CI.
 - [Cue] asked on Issue #1 for city-level GeoIP contract check, origin hop
   emission, UNCONFIRMED completeness. No merge/publish without owner approval.
+
+### Windows-parity stage (2026-12-18 23:51 owner-relayed ChatGPT order)
+Reference: private Windows repo branch init 679c699 (behavior summarized only;
+no private source copied). Android head at start: 810c14b. Licenses verified:
+DB-IP City Lite CC BY 4.0 (attribution, 48MB GeoIPv4.bin in Windows, not
+bundled on Android per earlier decision); Natural Earth public domain;
+TeleGeography cable layers CC BY-NC-SA 3.0 non-commercial — not bundled.
+
+| Feature | Windows behavior | Android before | Gap / owner | Fix or documented difference |
+|---|---|---|---|---|
+| Direct target/network | Saved profile endpoint, ICMP echo TTL 1..30, 1100ms, only while disconnected (Locked blocks) | Selected endpoint, UDP+ICMP errqueue, physical network, protect() bypass while own VPN active | Engine semantics differ by Android necessity (owner-approved protect amendment); Cue | Documented Android necessity; disclosure kept |
+| VPN target/network | 1.1.1.1 via tunnel adapter source, only with live session; Live repeat every 15s countdown | 1.1.1.1 on own VPN network fail-closed; no Live repeat | Muse UI | Add Live repeat toggle (15s) |
+| Remote | Globalping ICMP, city default Tehran (+IR), blank target = VPN exit IP, #ID replay, confirm dialog, 180ms/hop playback, plausibility filter, rDNS correction, 1.1.1.1 unlocated, origin ASN | Globalping, consent checkbox, public IPv4 only, no blank/#ID, no playback/filter | Cue (RemoteTraceroute) | Posted to PR #2 |
+| Probes | 1/hop, pacing min 260ms/hop, stop on non-timeout error, 45s cap | 1/hop, 1200ms, 40.5s budget | Cue | Posted to PR #2 |
+| GeoIP | DB-IP city-level IPv4, private/CGNAT unlocated, approx label + DB-IP caption | Country centroid offline, approx label | Cue/ChatGPT licensing | City DB on-demand decision pending; caption added |
+| Map/globe | Flat equirectangular land map 360x180, wheel zoom 1..6, drag pan; separate textured Earth topo view with cable/rail estimates | Orthographic globe, Natural Earth 110m, drag rotate, pinch zoom, double-tap reset | Muse | Globe kept (owner request + phone screen); documented difference; no cable/rail estimates (license + no fabricated path) |
+| Route line | Dashed primary 1.6, animated draw 220ms ease-out | Solid glowing 3dp + dashed only over unknown | Muse | Dashed primary line parity, keep subtle glow |
+| Markers | Numbered 14dp primary circles, white/dark number 8sp, pop 220ms; city label first/last (remote) with card bg | Cluster dot + side label 11sp | Muse | Numbered markers + first/last city labels |
+| Rail | Numbered circles rail overlay, violet wire, silent = muted hollow | None | Muse | Add hop rail |
+| Auto angle/zoom | Remote refit every hop (zoom<=8); local zoom 8 first hop, reset world if out of frame | Fit only at REACHED/UNCONFIRMED, zoom<=3.5 | Muse | Refit during run as located hops arrive, zoom<=6 |
+| Colors | Primary #00D4AA dark/#006B57 light, upload violet #818CF8, muted #94A3B8 | Theme primary #64E7C8 dark | Muse | Trace palette aligned to Windows tokens |
+| Hop rows | #index, masked IP (2 octets), RTT 0.#ms, time HH:mm:ss, ≈city, dot+line, auto-scroll, fade/slide 220ms | Full IP wrap, RTT 0.1ms, country+coords, no time, no auto-scroll | Muse + Cue (timestamp in model) | Dot/line, ≈place, auto-scroll; full IP kept (owner wants IPs visible — documented difference); timestamp = Cue gap |
+| Status | "Tracing hop N", answered/total · mapped, source→dest + time tooltip, error reason | Status only, no stats/error/target | Muse | Stats, hop N, error reason, target line |
+| Buttons | Single Trace/Cancel toggle, tabs cancel on switch, Live toggle (VPN) | Start/Stop/Run again, chips disabled while running | Muse | Trace/Cancel toggle + Live; chips cancel-switch parity |
+| Attribution | "Estimated · IP geolocation by DB-IP.com" on map | Approx label in rows only | Muse | Map caption added (country-centroid source named honestly) |
