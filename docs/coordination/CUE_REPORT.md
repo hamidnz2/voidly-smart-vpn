@@ -1,0 +1,41 @@
+# [Cue] گزارش موتور Traceroute
+
+تاریخ: 2026-12-18
+شاخه: `feature/cue-trace-engine`
+پایه: `feature/traceroute`، commit `f8c220afbda0d177d2c6dd2561e2857da663a9d9`
+این گزارش همراه نخستین commit شاخه منتشر می‌شود؛ نتیجهٔ CI و لینک Draft PR در گزارش بعدی ثبت می‌شوند.
+
+## انجام‌شده
+
+- قوانین مرکزی در `coordination/ai-team` خوانده شد؛ Cue مالک موتور و قرارداد API است. شاخهٔ موتور فقط در clone اختصاصی Cue تغییر کرده است.
+- کد Windows در شاخهٔ `init` فقط خوانده شد: فایل‌های `GeoTrace.cs`، `RemoteTrace.cs` و `RouteTools.cs`. مقایسهٔ رفتاری در گزارش تست ثبت شده؛ سورس Windows یا دارایی‌هایش کپی نشده‌اند.
+- پچ ۱۱ فایلی متخصص Android با SHA-256 `7e93b46c041f8bb53a43d47e066dfc55a36d4756a905ee9dc7260baa8c524723` دریافت و `git apply --check` روی پایهٔ موردنظر موفق شد. تغییرات اکنون در working tree شاخهٔ Cue هستند.
+- قرارداد `Flow<TraceMeasurement>`، ورودی `TraceRequest`، IPv4/IPv6، خطا/وضعیت نهایی، لغو، fail-closed، split-tunnel و مالکیت فایل‌ها در `docs/TRACEROUTE_API.md` مستند شد.
+- SHA و اندازهٔ APK گزارش با فایل واقعی تحویلی تطبیق داده شد: 67,794,654 بایت، SHA-256 `bbcf1379514f695aa47bdd13fc27b7cd40f753b4d323965df901888fe6e5a4d0`.
+
+## تست و بازبینی
+
+- متخصص Android گزارش کرده است: `assembleDebug` موفق؛ `testDebugUnitTest` موفق با ۵۳ تست؛ `lintDebug` موفق با ۰ خطا و ۲۳ هشدار پروژه؛ native build برای `arm64-v8a`، `armeabi-v7a`، `x86` و `x86_64` موفق.
+- این build در محیط متخصص Android اجرا شد؛ در محیط Cue، Android SDK 36، Build Tools و NDK/CMake حاضر نیستند و build مستقل از این clone ممکن نبود. push شاخه CI مخزن را فعال خواهد کرد.
+- تست گوشی واقعی، emulator و مسیر ICMP error-queue روی Android انجام نشده است. برای WireGuard/AWG و حالت‌های split-tunnel، IPv4/IPv6، لغو و تغییر Wi‑Fi/Mobile Data هنوز آزمون دستگاه لازم است.
+- بازبینی کد و مستندات: route/socket به Network انتخاب‌شده مقید است؛ مسیر VPN از `protect()` استفاده نمی‌کند؛ تغییر Network پیش‌فرض Android، فقدان route و قطع Network انتخاب‌شده در میانهٔ کار خطای `NETWORK_CHANGED` می‌دهد و هیچ مهاجرتی به شبکهٔ دیگر انجام نمی‌شود. این guard در دور نهایی بازبینی به کد اضافه و قرارداد هم‌راستا شد؛ بررسی از روی سورس است، نه آزمون runtime.
+
+## فایل‌های تغییرکرده
+
+- `app/build.gradle.kts`
+- `app/src/main/cpp/CMakeLists.txt`
+- `app/src/main/cpp/trace_engine.c`
+- `app/src/main/java/com/voidlysmart/LocalTracerouteEngine.kt`
+- `app/src/main/java/com/voidlysmart/Session.kt`
+- `app/src/main/java/com/voidlysmart/TraceModels.kt`
+- `app/src/main/java/com/voidlysmart/TraceNative.kt`
+- `app/src/main/java/com/voidlysmart/TunnelService.kt`
+- `app/src/test/java/com/voidlysmart/TraceRoutePolicyTest.kt`
+- `docs/TRACEROUTE_API.md`
+- `docs/TRACEROUTE_TEST_REPORT.md`
+- `docs/coordination/CUE_REPORT.md`
+
+## موانع و گام بعدی
+
+- در مخزن Android، Issue باز یا تخصیص‌یافتهٔ مرتبط پیدا نشد؛ بنابراین Issue تازه ساخته نشد و کامنت Issue ثبت نشده است.
+- پس از `git diff --check` و ثبت commit، شاخهٔ اختصاصی Push می‌شود تا CI همین commit را بسازد و بیازماید؛ سپس Draft PR به مقصد `feature/traceroute` ساخته می‌شود. Merge بدون تأیید مالک انجام نمی‌شود.
