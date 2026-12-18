@@ -216,3 +216,9 @@ TeleGeography cable layers CC BY-NC-SA 3.0 non-commercial — not bundled.
 - Local assembleDebug+lintDebug BUILD SUCCESSFUL (5m10s). CI PR run 50399151117 head 7dc6334: verify+release-build+device success.
 - APK SHA-256 `0b26d039bbe264fbed3c8f08385e36404651e3f1f445d88cf658e905b9111ba1` (matches SHA256SUMS.txt, libvoidlytrace.so all ABIs).
 - No merge to main/tag/release; Gate C owner device test pending (Direct/VPN/Remote incl. replay #ID).
+
+## Owner device test 2026-12-19 02:13 fixes (964efad)
+- Root causes: answered/silent predicate differed (stats/rail rtt-based, rows address-based) — unified address-based; camera persisted across runs (polar VPN view, single-cluster overzoom to clamp 6) — reset on new run, single-cluster zoom 1.6, lat clamp ±55/60, single-cluster city label + endpoint ring; 2 mapped = same DE centroid, early hops private/unknown GeoIP unlocated by design, now explicit unmapped note fa/en, no fabricated origin/segment.
+- Crash after Trace (mode/timing unspecified, release blocker): UI suspect snapshot state written during Canvas draw — replaced with plain holder. Engine/native questions to Cue PR #2 comment 7855667538.
+- Debug log (owner request): local 300-line ring buffer persisted app-private, viewer on Traceroute with copy/share/clear, credential redaction, uncaught-exception capture shown next launch, trace lifecycle logging, no automatic upload, fa/en.
+- Tests: answered predicate, camera single/polar, redaction, ring bound. Local assembleDebug+lintDebug BUILD SUCCESSFUL 4m45s. CI PR run 50405574345 verify success (release/device running at record). APK SHA-256 c12894490cf18f0e773dd44dbc52157560dfc0e2cf88a44c5fa5ea217bf1bf49.
