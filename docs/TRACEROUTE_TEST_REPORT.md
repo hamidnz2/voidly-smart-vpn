@@ -103,3 +103,10 @@ SHA-256 فایل دانلودشده با `SHA256SUMS.txt` همان artifact تط
 ## پیگیری CI پس از commit گزارش‌ها `f462a9f9c2ebedd3f9e941aa2ef026676fcf765e`
 
 این commit فقط گزارش‌ها را تغییر داده است. push run `50352152891` هر سه check را پاس کرد. PR run `50352161714`: `verify` و `release-build` موفق، Android device integration ناموفق؛ `DeviceTest` با پیام «Process crashed» پایان یافت. Retry همان job نیز شکست را تکرار کرد؛ خروجی امن retry signal/module را مشخص نکرد، اما تلاش اولیه signal 11 در `libam-go.so` ثبت کرده بود. در مقابل، commit کد موتور `e739a3d9fe862f3c8ff8f5273e517e26ad4761e` هر شش check را در runهای push و PR پاس کرد. پس وضعیت فعلی PR برای head گزارش‌محور یک check ناموفق دارد؛ شواهد موجود آن را به تغییر گزارش‌ها نسبت نمی‌دهد. اجرای محلی Gradle هنوز پیش از compile به‌علت نبود Android SDK در Sandbox متوقف می‌شود.
+
+این نتیجه وضعیت زمان head `f462a9f` را توصیف می‌کند؛ وضعیت head بعدی در بخش زیر آمده است.
+
+
+## وضعیت نهایی CI برای head فعلی `554a2395ccce1f4ad547cb06f196f2f069d2b323`
+
+run push `50353752731` و run PR `50353760152` هر دو verify، release-build و Android device integration را پاس کردند؛ در مجموع head فعلی PR شش check سبز از شش دارد. شکست DeviceTest در head گزارش‌محور پیشین `f462a9f` در این اجراهای بعدی تکرار نشد و علت آن شکست قبلی قطعی نشده است. این commit فقط گزارش‌ها را تغییر داده؛ نتیجهٔ 6/6 تست standalone decoder/diagnostics و محدودیت اجرای محلی Gradle به‌علت نبود Android SDK تغییری نکرده است. تست واقعی روی گوشی و تعیین دقیق APK نصب‌شده هنوز به hash/build ref نیاز دارد.
