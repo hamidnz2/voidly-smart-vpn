@@ -2,7 +2,12 @@ package com.voidlysmart
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +23,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,11 +33,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -126,13 +140,23 @@ class TraceController(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TraceScreen(
     engine: TraceEngine?,
     modifier: Modifier = Modifier,
-    locate: (String) -> TraceLocation? = { null }
+    locate: ((String) -> TraceLocation?)? = null
 ) {
-    val controller = remember(engine, locate) { TraceController(engine, locate = locate) }
+    val context = LocalContext.current
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) { TraceGeo.warmUp(context.applicationContext) }
+    }
+    val effectiveLocate = locate ?: remember(context) {
+        { address: String -> TraceGeo.locate(context.applicationContext, address) }
+    }
+    val controller = remember(engine, effectiveLocate) {
+        TraceController(engine, locate = effectiveLocate)
+    }
     val measurement by controller.measurement.collectAsState()
     val running by controller.running.collectAsState()
     val scope = rememberCoroutineScope()
@@ -159,7 +183,7 @@ fun TraceScreen(
     }
 
     Column(
-        modifier.fillMaxSize().padding(16.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
@@ -196,7 +220,7 @@ fun TraceScreen(
             enabled = !running,
             modifier = Modifier.fillMaxWidth()
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = mode == TraceMode.DIRECT,
                 onClick = { mode = TraceMode.DIRECT },
@@ -242,7 +266,7 @@ fun TraceScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { start() },
                 enabled = !running && (mode != TraceMode.REMOTE || remoteConsent)
@@ -282,6 +306,7 @@ fun TraceScreen(
             )
             TraceGlobe(
                 hops = current.hops,
+                status = current.status,
                 contentDescription = stringResource(R.string.trace_globe_desc)
             )
             Text(
@@ -289,13 +314,8 @@ fun TraceScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(current.hops, key = { it.index }) { hop ->
-                    TraceHopRow(hop)
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                current.hops.forEach { hop -> TraceHopRow(hop) }
             }
         }
     }
@@ -325,15 +345,21 @@ private fun TraceHopRow(hop: TraceHop) {
                 }
             )
             Column(Modifier.weight(1f)) {
-                Text(
-                    hop.address ?: stringResource(R.string.probe_silent),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (silent) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Text(
+                        hop.address ?: stringResource(R.string.probe_silent),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        softWrap = true,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (silent) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
                 Text(
                     hop.location?.let { location ->
                         stringResource(
@@ -341,10 +367,13 @@ private fun TraceHopRow(hop: TraceHop) {
                             location.city,
                             String.format(Locale.US, "%.2f", location.latitude),
                             String.format(Locale.US, "%.2f", location.longitude)
-                        )
+                        ) + " · " + stringResource(R.string.trace_approx)
                     } ?: stringResource(R.string.trace_location_unknown),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    softWrap = true,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Text(

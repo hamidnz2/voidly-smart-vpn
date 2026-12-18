@@ -86,6 +86,22 @@ class TraceUiTest {
         assertEquals(TraceStatus.FAILED, controller.measurement.value?.status)
     }
 
+    @Test fun routeCameraFit() {
+        assertEquals(null, fitRouteCamera(listOf(35.0 to 51.0)))
+        val fit = fitRouteCamera(listOf(35.0 to 51.0, 50.0 to 8.0))!!
+        assertTrue(fit.first in 35.0..50.0)
+        assertTrue(fit.second in 8.0..51.0)
+        assertTrue(fit.third >= 1f)
+        val close = fitRouteCamera(listOf(35.0 to 51.0, 36.0 to 52.0))!!
+        assertTrue(close.third > fit.third)
+    }
+
+    @Test fun centroidsParse() {
+        val map = parseCentroids("IR 32.00 53.00\nDE 51.00 9.00\nbad\n")
+        assertEquals(2, map.size)
+        assertEquals(32.0 to 53.0, map["IR"])
+    }
+
     @Test fun landRingsParseAndClip() {
         val rings = parseLandRings("0.00,0.00 10.00,0.00 10.00,10.00\nbad line\n")
         assertEquals(1, rings.size)

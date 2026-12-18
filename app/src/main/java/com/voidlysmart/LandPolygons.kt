@@ -74,3 +74,40 @@ internal fun clipToVisibleHemisphere(polygon: List<CameraPoint>): List<CameraPoi
     }
     return output
 }
+
+/**
+ * Camera fit for a found route: centre on the mean direction of the located
+ * hops and zoom so the whole path fits the disc. Returns
+ * (centerLat, centerLon, zoom), or null with fewer than two points.
+ */
+internal fun fitRouteCamera(
+    locations: List<Pair<Double, Double>>
+): Triple<Double, Double, Float>? {
+    if (locations.size < 2) return null
+    var x = 0.0
+    var y = 0.0
+    var z = 0.0
+    for ((lat, lon) in locations) {
+        val la = Math.toRadians(lat)
+        val lo = Math.toRadians(lon)
+        x += cos(la) * cos(lo)
+        y += cos(la) * sin(lo)
+        z += sin(la)
+    }
+    val norm = kotlin.math.sqrt(x * x + y * y + z * z)
+    if (norm < 1e-9) return null
+    x /= norm; y /= norm; z /= norm
+    val centerLat = Math.toDegrees(kotlin.math.asin(z))
+    val centerLon = Math.toDegrees(kotlin.math.atan2(y, x))
+    var maxAngle = 0.0
+    for ((lat, lon) in locations) {
+        val la = Math.toRadians(lat)
+        val lo = Math.toRadians(lon)
+        val dot = (x * cos(la) * cos(lo) + y * cos(la) * sin(lo) + z * sin(la))
+            .coerceIn(-1.0, 1.0)
+        maxAngle = maxOf(maxAngle, kotlin.math.acos(dot))
+    }
+    val padded = maxAngle + Math.toRadians(8.0)
+    val zoom = (0.92 / sin(padded)).toFloat().coerceIn(1f, 2.2f)
+    return Triple(centerLat, centerLon, zoom)
+}

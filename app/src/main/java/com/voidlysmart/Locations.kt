@@ -56,6 +56,11 @@ internal object Countries {
     @Synchronized private fun table(context: Context, version: Int) =
         cache.getOrPut(version) { context.assets.open("country$version.bin").use { it.readBytes() } }
 
+    fun warmUp(context: Context) {
+        table(context, 4)
+        table(context, 6)
+    }
+
     fun lookup(context: Context, host: String, label: String): String? {
         // Numeric parser only. Do not send endpoint names to a resolver on screen load.
         val ip = runCatching { InetAddresses.parse(host) }.getOrNull()

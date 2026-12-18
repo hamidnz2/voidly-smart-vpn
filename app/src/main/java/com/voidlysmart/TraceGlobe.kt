@@ -53,6 +53,7 @@ import kotlin.math.sqrt
 @Composable
 fun TraceGlobe(
     hops: List<TraceHop>,
+    status: TraceStatus = TraceStatus.RUNNING,
     modifier: Modifier = Modifier,
     contentDescription: String = "Traceroute globe"
 ) {
@@ -98,6 +99,32 @@ fun TraceGlobe(
         if (!userMoved && firstLocation != null) {
             centerLat = firstLocation.latitude
             centerLon = firstLocation.longitude
+        }
+    }
+    // Once the route is found, frame its region: animate centre + zoom to
+    // fit all located hops, unless the user has taken over the camera.
+    val routeFound = status == TraceStatus.REACHED || status == TraceStatus.UNCONFIRMED
+    LaunchedEffect(routeFound, located.size) {
+        if (!routeFound || userMoved) return@LaunchedEffect
+        val fit = fitRouteCamera(
+            located.mapNotNull { it.location?.let { loc -> loc.latitude to loc.longitude } }
+        ) ?: return@LaunchedEffect
+        val (targetLat, targetLon, targetZoom) = fit
+        if (reducedMotion) {
+            centerLat = targetLat
+            centerLon = targetLon
+            zoom = targetZoom
+        } else {
+            val startLat = centerLat
+            val startLon = centerLon
+            val startZoom = zoom
+            val anim = androidx.compose.animation.core.Animatable(0f)
+            anim.animateTo(1f, tween(900)) {
+                val t = value
+                centerLat = startLat + (targetLat - startLat) * t
+                centerLon = startLon + (targetLon - startLon) * t
+                zoom = startZoom + (targetZoom - startZoom) * t
+            }
         }
     }
 
