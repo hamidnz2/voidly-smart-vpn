@@ -1,0 +1,5 @@
+Land polygons in land110.txt are derived from Natural Earth 110m land
+(ne_110m_land), which is in the public domain.
+Source: https://www.naturalearthdata.com/
+Adaptation: polygon rings extracted and coordinates rounded to 2 decimal
+places for the traceroute globe. No TeleGeography cable data is included.
