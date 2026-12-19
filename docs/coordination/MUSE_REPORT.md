@@ -231,3 +231,10 @@ TeleGeography cable layers CC BY-NC-SA 3.0 non-commercial — not bundled.
 - Tab switch no longer clears Traceroute: app-level TraceUiState (controller, mode/target/city/consent/live/selection/camera) + app scope; running trace continues, return shows live/last result.
 - Direct NETWORK_ERROR: specific fa/en message + debug-log error cause; engine cause with Cue (PR #2 7860868722). Endpoint label uses selected server city from hostname (ams=Amsterdam) over GeoIP country (France).
 - Local assembleDebug+lintDebug BUILD SUCCESSFUL. CI PR run 50444414054 verify+release-build+device success. APK SHA-256 dd38d8de4d41c9ac01120991687b8285efc24376d59adcc00541894bb5571565. Gate C pending owner re-test; no merge/release.
+
+## One-mode traceroute (owner slide approval 2026-12-19 09:39 Tehran)
+- Commits 9a7147f + d08e349: single Start/Stop sticky above bottom nav, no Direct/VPN/Remote selector (internal mode by connection state), globe in fixed weight region never moves/resizes, camera zoom frames origin-destination route, current location marker visible before trace while VPN off, origin stored pre-connect, faded hop overlay, inline scrollable history overlay (no dialog) persisted locally (30 runs, tap restores route), hop IPs masked Windows-style (8.8.••.••), existing theme tokens only.
+- Local assembleDebug+lintDebug successful (one-mode2.log; mask build assemble done, lint interrupted by runtime restart).
+- CI PR run 50453988986 success (verify+release+device); push run verify infra failure rerun.
+- APK SHA-256 d6b4613b7ada72d51072f5a54147e9253c6d95c442ac2225bbe7c8ee77a1576f.
+- Gate C owner re-test pending. No merge/release.
