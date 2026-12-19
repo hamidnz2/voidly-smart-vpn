@@ -204,3 +204,90 @@ class TraceGlobeClusterTest {
         assertEquals(10.45, clusters[1].longitude, 0.0)
     }
 }
+
+class TraceGlobeLabelConstraintTest {
+    @Test fun labelBeyondRightAndBottomEdgeIsClampedInside() {
+        // Regression 2026-12-19 crash: zoomed marker at/beyond edge made
+        // drawText derive negative maxWidth/maxHeight.
+        val tl = safeLabelTopLeft(1050f, 820f, 40f, 20f, 1000f, 800f)!!
+        assertEquals(960f, tl.x, 0.001f)
+        assertEquals(780f, tl.y, 0.001f)
+    }
+
+    @Test fun labelBeyondLeftAndTopEdgeIsClampedInside() {
+        val tl = safeLabelTopLeft(-30f, -12f, 40f, 20f, 1000f, 800f)!!
+        assertEquals(0f, tl.x, 0.001f)
+        assertEquals(0f, tl.y, 0.001f)
+    }
+
+    @Test fun labelLargerThanCanvasIsSkipped() {
+        assertEquals(null, safeLabelTopLeft(0f, 0f, 1200f, 20f, 1000f, 800f))
+        assertEquals(null, safeLabelTopLeft(0f, 0f, 40f, 900f, 1000f, 800f))
+    }
+
+    @Test fun exactFitAndNonFiniteAreSafe() {
+        val tl = safeLabelTopLeft(500f, 500f, 1000f, 800f, 1000f, 800f)!!
+        assertEquals(0f, tl.x, 0.001f)
+        assertEquals(0f, tl.y, 0.001f)
+        assertEquals(null, safeLabelTopLeft(Float.NaN, 0f, 40f, 20f, 1000f, 800f))
+    }
+}
+
+class TraceHopOverlayAlphaTest {
+    @Test fun activeLineClearNeighboursFade() {
+        assertEquals(1f, hopOverlayAlpha(0), 0.001f)
+        assertEquals(0.55f, hopOverlayAlpha(-1), 0.001f)
+        assertEquals(0.55f, hopOverlayAlpha(1), 0.001f)
+        assertEquals(0.28f, hopOverlayAlpha(-2), 0.001f)
+        assertEquals(0.28f, hopOverlayAlpha(2), 0.001f)
+        assertEquals(0f, hopOverlayAlpha(3), 0.001f)
+    }
+}
+
+class TraceOriginAnycastTest {
+    @Test fun anycastAddressesRecognised() {
+        assertTrue(isAnycastAddress("1.1.1.1"))
+        assertTrue(isAnycastAddress("1.0.0.1"))
+        assertTrue(isAnycastAddress("2606:4700:4700::1111"))
+        assertTrue(isAnycastAddress("2606:4700:4700::1001"))
+        assertTrue(!isAnycastAddress("8.8.8.8"))
+        assertTrue(!isAnycastAddress(null))
+    }
+
+    @Test fun cloudflareTraceParsed() {
+        val parsed = parseCloudflareTrace("fl=1\nip=203.0.113.7\nloc=IR\ntls=TLSv1.3\n")
+        assertEquals("203.0.113.7" to "IR", parsed)
+        assertEquals(null, parseCloudflareTrace("loc=IR\n"))
+        assertEquals(null, parseCloudflareTrace(""))
+    }
+
+    @Test fun originStoreRoundTripAndFallback() {
+        val record = OriginRecord("IR", 32.42, 53.68, 123456L)
+        assertEquals(record, decodeOrigin(encodeOrigin(record)))
+        assertEquals(null, decodeOrigin(null))
+        assertEquals(null, decodeOrigin("garbage"))
+        assertEquals(null, decodeOrigin("IR|999|53|1"))
+    }
+}
+
+class TraceStateHolderTest {
+    @Test fun holderRetainsModeAndSelection() {
+        TraceUiState.mode.value = TraceMode.VPN
+        TraceUiState.selectedHop.value = 7
+        TraceUiState.live.value = true
+        // Simulated tab switch: state is app-level, not composition-local.
+        assertEquals(TraceMode.VPN, TraceUiState.mode.value)
+        assertEquals(7, TraceUiState.selectedHop.value)
+        assertTrue(TraceUiState.live.value)
+        TraceUiState.mode.value = TraceMode.DIRECT
+        TraceUiState.selectedHop.value = null
+        TraceUiState.live.value = false
+    }
+
+    @Test fun endpointCityFromHostname() {
+        assertEquals("Amsterdam", endpointCityLabel("ams.voidly.ai"))
+        assertEquals("Frankfurt", endpointCityLabel("fra.voidly.ai"))
+        assertEquals(null, endpointCityLabel("1.1.1.1"))
+        assertEquals(null, endpointCityLabel(""))
+    }
+}

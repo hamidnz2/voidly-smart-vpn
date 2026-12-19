@@ -187,6 +187,10 @@
     <string name="trace_remote_note">اندازه‌گیری از راه دور از یک پروب عمومی انجام می‌شود و مقصد برای سرویس اندازه‌گیری قابل مشاهده است. فقط مقصدهایی را اندازه بگیرید که اجازه‌اش را دارید.</string>
     <string name="trace_engine_unavailable">موتور محلی ردیابی مسیر هنوز وصل نشده است.</string>
     <string name="trace_globe_desc">کره ردیابی مسیر</string>
+    <string name="trace_hop_list_title">همه Hopها — برای جزئیات بزنید</string>
+    <string name="trace_anycast">Anycast — موقعیت نامشخص</string>
+    <string name="trace_origin_line">مبدأ ≈ %1$s (موقعیت IP پیش از اتصال، تقریبی، با Cloudflare)</string>
+    <string name="trace_origin_unknown">مبدأ نامشخص — پیش از اتصال ثبت می‌شود</string>
     <string name="trace_drag_hint">برای چرخاندن کره را بکشید. بخش‌های خط‌چین از Hopهای با موقعیت نامشخص می‌گذرند.</string>
     <string name="trace_origin">از %1$s</string>
     <string name="trace_direct_note">حالت مستقیم خارج از تونل VPN و روی شبکه فیزیکی شما، به سمت endpoint سرور انتخاب‌شده اجرا می‌شود.</string>
@@ -211,5 +215,6 @@
     <string name="trace_error_no_network">شبکه فیزیکی مناسب پیدا نشد</string>
     <string name="trace_error_no_vpn">ابتدا VPN را وصل کنید</string>
     <string name="trace_error_no_server">ابتدا پروفایل ذخیره‌شده را انتخاب کنید</string>
+    <string name="trace_error_network">خطای شبکه هنگام رهگیری — دیباگ‌لاگ را ببینید</string>
     <string name="trace_error_generic">رهگیری ناموفق (%1$s)</string>
 </resources>

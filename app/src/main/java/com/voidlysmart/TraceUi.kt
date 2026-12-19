@@ -1,6 +1,11 @@
 package com.voidlysmart
 
+import android.provider.Settings
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,7 +23,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -75,6 +83,38 @@ import kotlinx.coroutines.launch
  */
 /** Single answered/silent definition for stats, rail, rows and globe. */
 internal val TraceHop.answered: Boolean get() = index == 0 || address != null
+
+/**
+ * App-level traceroute state (owner report 2026-12-19: switching bottom-nav
+ * tabs cleared everything). Survives tab switches; a running trace keeps
+ * collecting in [scope] and returning shows the live/last result, never a
+ * blank screen.
+ */
+internal object TraceUiState {
+    val scope = CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.Main
+    )
+    var controller: TraceController? = null
+    val mode = mutableStateOf(TraceMode.DIRECT)
+    val target = mutableStateOf("")
+    val remoteCity = mutableStateOf("Tehran")
+    val remoteConsent = mutableStateOf(false)
+    val live = mutableStateOf(false)
+    val selectedHop = mutableStateOf<Int?>(null)
+    val camera = TraceCameraState()
+}
+
+/** Selected-server city from a known endpoint hostname prefix, if any. */
+internal fun endpointCityLabel(target: String): String? {
+    val prefix = target.trim().lowercase().substringBefore('.')
+    return mapOf(
+        "ams" to "Amsterdam", "fra" to "Frankfurt", "lon" to "London",
+        "par" to "Paris", "waw" to "Warsaw", "vie" to "Vienna",
+        "sto" to "Stockholm", "hel" to "Helsinki", "zrh" to "Zurich",
+        "mad" to "Madrid", "mil" to "Milan", "nyc" to "New York",
+        "sfo" to "San Francisco", "sin" to "Singapore", "nrt" to "Tokyo"
+    )[prefix]
+}
 
 class TraceController(
     private val engine: TraceEngine?,
@@ -134,6 +174,9 @@ class TraceController(
                 _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
                 throw e
             } catch (e: Exception) {
+                TraceDebugLog.log(
+                    "trace error cause=${e.javaClass.simpleName}: ${e.message}"
+                )
                 _measurement.value = _measurement.value?.copy(status = TraceStatus.FAILED)
                     ?: TraceMeasurement(request.mode, remoteTarget, status = TraceStatus.FAILED)
             } finally {
@@ -173,10 +216,14 @@ class TraceController(
         }
         return measurement.copy(
             hops = measurement.hops.map { hop ->
-                if (hop.location == null && hop.address != null) {
-                    locate(hop.address)?.let { hop.copy(location = it) } ?: hop
-                } else {
-                    hop
+                when {
+                    // Anycast target: never plot a GeoIP centroid for it,
+                    // even if the engine supplied a location.
+                    isAnycastAddress(hop.address) ->
+                        if (hop.location == null) hop else hop.copy(location = null)
+                    hop.location == null && hop.address != null ->
+                        locate(hop.address)?.let { hop.copy(location = it) } ?: hop
+                    else -> hop
                 }
             }
         )
@@ -191,28 +238,39 @@ fun TraceScreen(
     locate: ((String) -> TraceLocation?)? = null
 ) {
     val context = LocalContext.current
+    var origin by remember { mutableStateOf<OriginRecord?>(null) }
     LaunchedEffect(context) {
-        withContext(Dispatchers.IO) { TraceGeo.warmUp(context.applicationContext) }
+        withContext(Dispatchers.IO) {
+            TraceGeo.warmUp(context.applicationContext)
+            origin = TraceOrigin.stored(context.applicationContext)
+            // App/screen start with VPN off: refresh pre-connect origin.
+            if (Session.current.value.phase == Phase.Disconnected) {
+                TraceOrigin.capture(context.applicationContext)?.let { origin = it }
+            }
+        }
     }
     val effectiveLocate = locate ?: remember(context) {
         { address: String -> TraceGeo.locate(context.applicationContext, address) }
     }
     val controller = remember(engine, effectiveLocate) {
-        TraceController(engine, locate = effectiveLocate)
+        TraceUiState.controller
+            ?: TraceController(engine, locate = effectiveLocate)
+                .also { TraceUiState.controller = it }
     }
     val measurement by controller.measurement.collectAsState()
     val running by controller.running.collectAsState()
-    val scope = rememberCoroutineScope()
-
-    var target by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(TraceMode.DIRECT) }
-    var remoteCity by remember { mutableStateOf("Tehran") }
-    var remoteConsent by remember { mutableStateOf(false) }
+    // App-level scope/state: tab switches neither cancel nor clear.
+    val scope = TraceUiState.scope
+    var target by TraceUiState.target
+    var mode by TraceUiState.mode
+    var remoteCity by TraceUiState.remoteCity
+    var remoteConsent by TraceUiState.remoteConsent
     var targetError by remember { mutableStateOf(false) }
     // Windows parity: Live repeat for VPN mode (15s countdown between runs).
-    var live by remember { mutableStateOf(false) }
+    var live by TraceUiState.live
     var liveCountdown by remember { mutableStateOf(0) }
-    var selectedHop by remember { mutableStateOf<Int?>(null) }
+    var selectedHop by TraceUiState.selectedHop
+    var showHopList by remember { mutableStateOf(false) }
     var showDebugLog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
@@ -460,6 +518,8 @@ fun TraceScreen(
                         TraceError.NO_VPN -> stringResource(R.string.trace_error_no_vpn)
                         TraceError.NO_SERVER ->
                             stringResource(R.string.trace_error_no_server)
+                        TraceError.NETWORK_ERROR ->
+                            stringResource(R.string.trace_error_network)
                         else -> stringResource(R.string.trace_error_generic, error.name)
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -467,13 +527,33 @@ fun TraceScreen(
                 )
             }
             if (current.hops.isNotEmpty()) TraceHopRail(current.hops)
-            TraceGlobe(
-                hops = current.hops,
-                status = current.status,
-                contentDescription = stringResource(R.string.trace_globe_desc),
-                selectedIndex = selectedHop,
-                onSelectHop = { selectedHop = it }
-            )
+            // Owner direction 2026-12-19: hops as a faded live-comments
+            // style overlay on the globe, not prominent cards. Tap opens
+            // the full list; the rest of the globe stays interactive.
+            Box(Modifier.fillMaxWidth()) {
+                TraceGlobe(
+                    hops = current.hops,
+                    origin = origin?.let {
+                        TraceLocation(it.country, it.latitude, it.longitude)
+                    },
+                    status = current.status,
+                    contentDescription = stringResource(R.string.trace_globe_desc),
+                    selectedIndex = selectedHop,
+                    camera = TraceUiState.camera,
+                    onSelectHop = { selectedHop = it }
+                )
+                if (current.hops.isNotEmpty()) {
+                    TraceHopOverlay(
+                        hops = current.hops,
+                        target = current.target,
+                        activeIndex = selectedHop
+                            ?: current.hops.lastOrNull { it.answered }?.index
+                            ?: current.hops.last().index,
+                        onExpand = { showHopList = true },
+                        modifier = Modifier.align(Alignment.BottomStart)
+                    )
+                }
+            }
             // Windows parity: selectable marker detail card.
             selectedHop?.let { index ->
                 current.hops.firstOrNull { it.index == index }?.let { hop ->
@@ -536,6 +616,13 @@ fun TraceScreen(
                 }
             }
             Text(
+                origin?.let {
+                    stringResource(R.string.trace_origin_line, it.country)
+                } ?: stringResource(R.string.trace_origin_unknown),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
                 stringResource(R.string.trace_map_caption),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -552,10 +639,124 @@ fun TraceScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                current.hops.forEach { hop -> TraceHopRow(hop) }
+            if (showHopList) {
+                AlertDialog(
+                    onDismissRequest = { showHopList = false },
+                    title = { Text(stringResource(R.string.trace_hop_list_title)) },
+                    text = {
+                        Column(
+                            Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            current.hops.forEach { hop -> TraceHopRow(hop) }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showHopList = false }) {
+                            Text(stringResource(R.string.trace_debug_close))
+                        }
+                    }
+                )
             }
         }
+    }
+}
+
+/** Alpha for a hop line at [distance] from the active line (live-comments fade). */
+internal fun hopOverlayAlpha(distance: Int): Float = when (kotlin.math.abs(distance)) {
+    0 -> 1f
+    1 -> 0.55f
+    2 -> 0.28f
+    else -> 0f
+}
+
+/**
+ * Faded hop overlay on the globe (owner direction 2026-12-19): the active
+ * (latest/selected) hop line is clear, two lines above and below fade out,
+ * over a subtle gradient. Auto-advances as hops arrive because the caller
+ * passes the latest answered hop as active. Tap expands the full list;
+ * outside this small area the globe keeps receiving drag/zoom. Reduced
+ * motion (animator scale 0) disables the fade animation.
+ */
+@Composable
+private fun TraceHopOverlay(
+    hops: List<TraceHop>,
+    target: String = "",
+    activeIndex: Int,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        ) == 0f
+    }
+    val activePos = hops.indexOfFirst { it.index == activeIndex }
+        .takeIf { it >= 0 } ?: hops.lastIndex
+    val window = (activePos - 2..activePos + 2)
+        .filter { it in hops.indices }
+    Column(
+        modifier
+            .fillMaxWidth(0.78f)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.38f))
+                )
+            )
+            .clickable { onExpand() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        window.forEach { pos ->
+            val hop = hops[pos]
+            val targetAlpha = hopOverlayAlpha(pos - activePos)
+            val alpha by animateFloatAsState(
+                targetValue = targetAlpha,
+                animationSpec = tween(if (reducedMotion) 0 else 350),
+                label = "hopOverlayAlpha"
+            )
+            val address = hop.address ?: stringResource(
+                if (hop.index == 0) R.string.trace_origin_hop else R.string.probe_silent
+            )
+            val rtt = hop.rttMillis?.let {
+                " · " + stringResource(
+                    R.string.trace_rtt, String.format(Locale.US, "%.1f", it)
+                )
+            } ?: ""
+            val endpointCity = if (hop.index == hops.maxOf { it.index }) {
+                endpointCityLabel(target)
+            } else {
+                null
+            }
+            val city = when {
+                isAnycastAddress(hop.address) ->
+                    " · " + stringResource(R.string.trace_anycast)
+                // Selected server city beats GeoIP country centroid
+                // (Amsterdam server GeoIP-labelled France, owner report).
+                endpointCity != null -> " · $endpointCity"
+                hop.location != null -> " · ≈ ${hop.location.city}"
+                else -> ""
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = "#${hop.index}  $address$rtt$city",
+                    color = Color.White,
+                    fontSize = if (pos == activePos) 12.sp else 11.sp,
+                    fontWeight = if (pos == activePos) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer { this.alpha = alpha }
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.trace_hop_list_title),
+            color = Color.White.copy(alpha = 0.75f),
+            fontSize = 10.sp
+        )
     }
 }
 
@@ -605,7 +806,9 @@ private fun TraceHopRow(hop: TraceHop) {
                     )
                 }
                 Text(
-                    hop.location?.let { location ->
+                    if (isAnycastAddress(hop.address)) {
+                        stringResource(R.string.trace_anycast)
+                    } else hop.location?.let { location ->
                         "≈ " + stringResource(
                             R.string.trace_location,
                             location.city,

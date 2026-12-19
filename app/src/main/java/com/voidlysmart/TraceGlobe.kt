@@ -51,9 +51,19 @@ import kotlin.math.sqrt
  *
  * Drag to rotate. New hops reveal with a smooth segment animation.
  */
+/** Camera state hoisted so tab switches keep the framed route. */
+class TraceCameraState {
+    var centerLat by mutableStateOf(20.0)
+    var centerLon by mutableStateOf(0.0)
+    var zoom by mutableStateOf(1f)
+    var userMoved by mutableStateOf(false)
+}
+
 @Composable
 fun TraceGlobe(
     hops: List<TraceHop>,
+    origin: TraceLocation? = null,
+    camera: TraceCameraState? = null,
     status: TraceStatus = TraceStatus.RUNNING,
     modifier: Modifier = Modifier,
     contentDescription: String = "Traceroute globe",
@@ -96,10 +106,11 @@ fun TraceGlobe(
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
 
-    var centerLat by remember { mutableStateOf(20.0) }
-    var centerLon by remember { mutableStateOf(0.0) }
-    var zoom by remember { mutableStateOf(1f) }
-    var userMoved by remember { mutableStateOf(false) }
+    val cam = camera ?: remember { TraceCameraState() }
+    var centerLat by cam::centerLat
+    var centerLon by cam::centerLon
+    var zoom by cam::zoom
+    var userMoved by cam::userMoved
     // Projected marker centres from the last draw, for tap selection.
     // Plain holder, not snapshot state: writing state during Canvas draw
     // can loop recomposition and crash after Trace (owner report).
@@ -125,7 +136,8 @@ fun TraceGlobe(
     LaunchedEffect(routeFound, located.size) {
         if (userMoved || located.isEmpty()) return@LaunchedEffect
         val fit = fitRouteCamera(
-            located.mapNotNull { it.location?.let { loc -> loc.latitude to loc.longitude } }
+            listOfNotNull(origin?.let { it.latitude to it.longitude }) +
+                located.mapNotNull { it.location?.let { loc -> loc.latitude to loc.longitude } }
         ) ?: return@LaunchedEffect
         val (targetLat, targetLon, targetZoom) = fit
         if (reducedMotion) {
@@ -237,6 +249,34 @@ fun TraceGlobe(
             }
         }
         drawCircle(grid, radius, center, style = Stroke(1.dp.toPx()))
+
+        // Pre-connect origin (approximate country position): violet marker
+        // + dashed segment to the first mapped hop. The dashed style marks
+        // that the exact path from the device is not measured.
+        val firstMapped = located.firstOrNull()?.location
+        if (origin != null && firstMapped != null) {
+            var last: Offset? = null
+            for (s in 0..48) {
+                val point = greatCirclePoint(origin, firstMapped, s / 48.0)
+                val next = project(point.first, point.second)
+                val prev = last
+                if (prev != null && next != null) {
+                    drawLine(
+                        color = Color(0xFF818CF8).copy(alpha = 0.85f),
+                        start = prev, end = next, strokeWidth = 1.6.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 8f))
+                    )
+                }
+                last = next
+            }
+        }
+        if (origin != null) {
+            project(origin.latitude, origin.longitude)?.let { point ->
+                drawCircle(Color(0xFF818CF8).copy(alpha = 0.3f), 11.dp.toPx(), point)
+                drawCircle(Color(0xFF6366F1), 7.dp.toPx(), point)
+                drawCircle(Color.White, 2.5.dp.toPx(), point)
+            }
+        }
 
         // Path segments along great circles between consecutive located hops.
         for (i in 1 until located.size) {
@@ -361,40 +401,89 @@ fun TraceGlobe(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
             val measured = textMeasurer.measure(label, numStyle)
-            drawText(
-                textMeasurer = textMeasurer,
-                text = label,
-                topLeft = Offset(
-                    point.x - measured.size.width / 2f,
-                    point.y - measured.size.height / 2f
-                ),
-                style = numStyle
-            )
+            // Explicit size + clamped topLeft: the size-less drawText
+            // overload derives maxWidth/maxHeight from remaining canvas
+            // space, which goes negative (crash 2026-12-19) when a zoomed
+            // marker sits at/beyond the canvas edge.
+            safeLabelTopLeft(
+                point.x - measured.size.width / 2f,
+                point.y - measured.size.height / 2f,
+                measured.size.width.toFloat(), measured.size.height.toFloat(),
+                size.width, size.height
+            )?.let { topLeft ->
+                drawText(
+                    textMeasurer = textMeasurer,
+                    text = label,
+                    topLeft = topLeft,
+                    style = numStyle,
+                    size = androidx.compose.ui.geometry.Size(
+                        measured.size.width.toFloat(),
+                        measured.size.height.toFloat()
+                    )
+                )
+            }
             // Windows parity: city label on first/last located hop.
             val isEdge = ci == 0 || ci == clusters.lastIndex
             val city = cluster.hops.first().location?.city
             if (isEdge && city != null) {
                 val cityStyle = TextStyle(color = labelColor.copy(alpha = fraction), fontSize = 10.sp)
                 val cm = textMeasurer.measure(city, cityStyle)
-                val cx = (point.x - cm.size.width / 2f)
-                    .coerceIn(2.dp.toPx(), size.width - cm.size.width - 2.dp.toPx())
-                val cy = if (point.y > size.height * 0.72f) {
+                val desiredCy = if (point.y > size.height * 0.72f) {
                     point.y - markerRadius - cm.size.height - 6.dp.toPx()
                 } else {
                     point.y + markerRadius + 4.dp.toPx()
                 }
-                drawRoundRect(
-                    color = sphere.copy(alpha = fraction * 0.92f),
-                    topLeft = Offset(cx - 4.dp.toPx(), cy - 2.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(
-                        cm.size.width + 8.dp.toPx(), cm.size.height + 4.dp.toPx()
-                    ),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
-                )
-                drawText(textMeasurer, city, Offset(cx, cy), cityStyle)
+                // Same edge safety as the number label: clamp inside the
+                // canvas, skip when the label cannot fit at all, and pass
+                // an explicit size so constraints never go negative.
+                safeLabelTopLeft(
+                    point.x - cm.size.width / 2f, desiredCy,
+                    cm.size.width.toFloat(), cm.size.height.toFloat(),
+                    size.width, size.height
+                )?.let { topLeft ->
+                    drawRoundRect(
+                        color = sphere.copy(alpha = fraction * 0.92f),
+                        topLeft = Offset(topLeft.x - 4.dp.toPx(), topLeft.y - 2.dp.toPx()),
+                        size = androidx.compose.ui.geometry.Size(
+                            cm.size.width + 8.dp.toPx(), cm.size.height + 4.dp.toPx()
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+                    )
+                    drawText(
+                        textMeasurer = textMeasurer,
+                        text = city,
+                        topLeft = topLeft,
+                        style = cityStyle,
+                        size = androidx.compose.ui.geometry.Size(
+                            cm.size.width.toFloat(), cm.size.height.toFloat()
+                        )
+                    )
+                }
             }
         }
     }
+}
+
+
+/**
+ * Clamps a label's top-left so the whole label stays inside the canvas.
+ * Returns null when the label is larger than the canvas (caller skips
+ * drawing). Guarantees the remaining-space constraints Compose derives
+ * for drawText can never be negative, even for markers projected at or
+ * beyond the canvas edge while zoomed.
+ */
+internal fun safeLabelTopLeft(
+    desiredX: Float, desiredY: Float,
+    labelWidth: Float, labelHeight: Float,
+    canvasWidth: Float, canvasHeight: Float
+): Offset? {
+    if (labelWidth < 0f || labelHeight < 0f) return null
+    if (labelWidth > canvasWidth || labelHeight > canvasHeight) return null
+    if (!desiredX.isFinite() || !desiredY.isFinite()) return null
+    return Offset(
+        desiredX.coerceIn(0f, canvasWidth - labelWidth),
+        desiredY.coerceIn(0f, canvasHeight - labelHeight)
+    )
 }
 
 /** Spherical interpolation between two locations; returns (latitude, longitude). */

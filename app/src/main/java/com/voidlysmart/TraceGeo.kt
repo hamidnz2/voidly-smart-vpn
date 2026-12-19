@@ -44,8 +44,16 @@ internal object TraceGeo {
     }
 
     fun locate(context: Context, address: String): TraceLocation? {
+        // Anycast (1.1.1.1 etc.): country GeoIP points at a registration
+        // centroid (e.g. Australia), not the answering node. Unknown.
+        if (isAnycastAddress(address)) return null
         val code = Countries.lookup(context, address, "") ?: return null
-        val (lat, lon) = centroids(context)[code] ?: return null
+        return locateCountry(context, code)
+    }
+
+    /** Approximate country centroid for a known country code, or null. */
+    fun locateCountry(context: Context, code: String): TraceLocation? {
+        val (lat, lon) = centroids(context)[code.uppercase()] ?: return null
         val name = Locale.Builder().setRegion(code).build()
             .getDisplayCountry(Locale.ENGLISH)
             .ifBlank { code }

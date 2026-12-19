@@ -171,6 +171,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TraceDebugLog.init(applicationContext)
+        if (Session.current.value.phase == Phase.Disconnected) {
+            Thread { TraceOrigin.capture(applicationContext) }.start()
+        }
         app.scheduleRenewal(app.settings.value.renew)
         enableEdgeToEdge()
         setContent {
@@ -249,7 +252,20 @@ class MainActivity : ComponentActivity() {
         if (Session.current.value.busy) return
         try {
             if (VpnService.prepare(this) != null) return Session.fail(Problem.Permission)
-            androidx.core.content.ContextCompat.startForegroundService(this, Intent(this, TunnelService::class.java))
+            // Owner decision: origin = IP location BEFORE connecting.
+            // Capture (bounded ~3.5s, failure keeps stored origin) must
+            // finish before the tunnel starts, or it would read the VPN
+            // exit location instead.
+            Thread {
+                TraceOrigin.capture(applicationContext)
+                runOnUiThread {
+                    try {
+                        androidx.core.content.ContextCompat.startForegroundService(
+                            this, Intent(this, TunnelService::class.java)
+                        )
+                    } catch (_: Exception) { Session.fail(Problem.Foreground) }
+                }
+            }.start()
         } catch (_: Exception) { Session.fail(Problem.Foreground) }
     }
 }

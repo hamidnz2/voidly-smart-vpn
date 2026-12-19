@@ -187,6 +187,10 @@
     <string name="trace_remote_note">Remote measurements run from a public probe and the target is visible to the measurement service. Only use targets you may measure.</string>
     <string name="trace_engine_unavailable">The local traceroute engine is not connected yet.</string>
     <string name="trace_globe_desc">Traceroute globe</string>
+    <string name="trace_hop_list_title">All hops — tap for details</string>
+    <string name="trace_anycast">Anycast — location unknown</string>
+    <string name="trace_origin_line">Origin ≈ %1$s (pre-connect IP location, approximate, via Cloudflare)</string>
+    <string name="trace_origin_unknown">Origin unknown — captured before connecting</string>
     <string name="trace_drag_hint">Drag the globe to rotate. Dashed segments span hops with unknown location.</string>
     <string name="trace_origin">from %1$s</string>
     <string name="trace_direct_note">Direct mode runs outside the VPN tunnel, on your physical network, toward the selected server endpoint.</string>
@@ -211,5 +215,6 @@
     <string name="trace_error_no_network">No suitable physical network</string>
     <string name="trace_error_no_vpn">Connect the VPN first</string>
     <string name="trace_error_no_server">Select a saved profile first</string>
+    <string name="trace_error_network">Network error during trace — see debug log</string>
     <string name="trace_error_generic">Trace failed (%1$s)</string>
 </resources>
