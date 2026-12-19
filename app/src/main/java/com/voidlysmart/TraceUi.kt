@@ -101,8 +101,17 @@ internal object TraceUiState {
     val remoteConsent = mutableStateOf(false)
     val live = mutableStateOf(false)
     val selectedHop = mutableStateOf<Int?>(null)
+    val origin = mutableStateOf<OriginRecord?>(null)
     val camera = TraceCameraState()
 }
+
+/** Current IP location may only be refreshed while no tunnel is up. */
+internal fun shouldRefreshCurrentOrigin(phase: Phase): Boolean =
+    phase == Phase.Disconnected || phase == Phase.Failed
+
+/** One-mode UI (owner slide approval): engine mode follows connection state. */
+internal fun internalTraceMode(phase: Phase): TraceMode =
+    if (phase == Phase.Connected) TraceMode.VPN else TraceMode.DIRECT
 
 /** Selected-server city from a known endpoint hostname prefix, if any. */
 internal fun endpointCityLabel(target: String): String? {
@@ -189,6 +198,13 @@ class TraceController(
      * Sets CANCELLED first, then cancels collection (coordination decision);
      * the engine must stop measuring on cancellation.
      */
+    /** Restores a past result from history onto the globe/overlay. */
+    fun restore(measurement: TraceMeasurement) {
+        job?.cancel(); job = null
+        _running.value = false
+        _measurement.value = measurement
+    }
+
     fun stop() {
         TraceDebugLog.log("trace stop/cancel")
         _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
@@ -238,13 +254,17 @@ fun TraceScreen(
     locate: ((String) -> TraceLocation?)? = null
 ) {
     val context = LocalContext.current
-    var origin by remember { mutableStateOf<OriginRecord?>(null) }
-    LaunchedEffect(context) {
+    val session by Session.current.collectAsState()
+    var origin by TraceUiState.origin
+    // Owner clarification 2026-12-19: current location must be visible on
+    // the map while the VPN is off, before any trace. Show the stored
+    // record immediately on screen entry, then refresh it whenever the
+    // tunnel is down (including returning to Disconnected/Failed).
+    LaunchedEffect(context, session.phase) {
         withContext(Dispatchers.IO) {
             TraceGeo.warmUp(context.applicationContext)
-            origin = TraceOrigin.stored(context.applicationContext)
-            // App/screen start with VPN off: refresh pre-connect origin.
-            if (Session.current.value.phase == Phase.Disconnected) {
+            TraceOrigin.stored(context.applicationContext)?.let { origin = it }
+            if (shouldRefreshCurrentOrigin(session.phase)) {
                 TraceOrigin.capture(context.applicationContext)?.let { origin = it }
             }
         }
@@ -261,167 +281,47 @@ fun TraceScreen(
     val running by controller.running.collectAsState()
     // App-level scope/state: tab switches neither cancel nor clear.
     val scope = TraceUiState.scope
-    var target by TraceUiState.target
-    var mode by TraceUiState.mode
-    var remoteCity by TraceUiState.remoteCity
-    var remoteConsent by TraceUiState.remoteConsent
-    var targetError by remember { mutableStateOf(false) }
-    // Windows parity: Live repeat for VPN mode (15s countdown between runs).
-    var live by TraceUiState.live
-    var liveCountdown by remember { mutableStateOf(0) }
+    var showHistory by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf<List<TraceHistoryEntry>>(emptyList()) }
+    var lastSavedKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(context) {
+        withContext(Dispatchers.IO) { history = TraceHistory.load(context.applicationContext) }
+    }
     var selectedHop by TraceUiState.selectedHop
     var showHopList by remember { mutableStateOf(false) }
     var showDebugLog by remember { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
 
     fun start() {
-        if (mode == TraceMode.REMOTE && target.isBlank()) {
-            targetError = true
-            return
-        }
-        targetError = false
-        controller.start(
-            scope,
-            TraceRequest(mode = mode),
-            remoteTarget = target.trim(),
-            remoteCity = remoteCity.trim(),
-            remoteConsent = remoteConsent
-        )
+        selectedHop = null
+        controller.start(scope, TraceRequest(mode = internalTraceMode(session.phase)))
     }
 
-    LaunchedEffect(live, running, mode) {
-        if (!live || mode != TraceMode.VPN) { liveCountdown = 0; return@LaunchedEffect }
-        if (!running && measurement != null) {
-            for (sec in 15 downTo 1) {
-                liveCountdown = sec
-                kotlinx.coroutines.delay(1000)
-                if (!live) break
-            }
-            liveCountdown = 0
-            if (live && !running) start()
+    // Persist each finished run once into the inline history list.
+    LaunchedEffect(measurement) {
+        val m = measurement ?: return@LaunchedEffect
+        if (m.status == TraceStatus.RUNNING || m.hops.isEmpty()) return@LaunchedEffect
+        val key = "${m.mode}|${m.target}|${m.status}|${m.hops.size}|" +
+            m.hops.joinToString(",") { "${it.index}:${it.address}" }
+        if (key == lastSavedKey) return@LaunchedEffect
+        lastSavedKey = key
+        val destination = endpointCityLabel(m.target) ?: m.target
+        withContext(Dispatchers.IO) {
+            history = TraceHistory.add(
+                context.applicationContext,
+                historyEntry(System.currentTimeMillis(), origin, destination, m)
+            )
         }
     }
-    // Windows parity: hop list auto-scrolls as hops arrive.
-    LaunchedEffect(measurement?.hops?.size) {
-        if ((measurement?.hops?.size ?: 0) > 0) {
-            scrollState.animateScrollTo(scrollState.maxValue)
-        }
-    }
-
     Column(
-        modifier.fillMaxSize().verticalScroll(scrollState).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
+        modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (mode == TraceMode.DIRECT) {
-            Text(
-                stringResource(R.string.trace_direct_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-        if (mode == TraceMode.VPN) {
-            Text(
-                stringResource(R.string.trace_vpn_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (mode == TraceMode.REMOTE) OutlinedTextField(
-            value = target,
-            onValueChange = { target = it; targetError = false },
-            label = { Text(stringResource(R.string.trace_target)) },
-            placeholder = { Text(stringResource(R.string.trace_target_hint)) },
-            isError = targetError,
-            supportingText = if (targetError) {
-                { Text(stringResource(R.string.trace_target_required)) }
-            } else {
-                null
-            },
-            singleLine = true,
-            enabled = !running,
-            modifier = Modifier.fillMaxWidth()
+        Text(
+            stringResource(R.string.trace_one_mode_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = mode == TraceMode.DIRECT,
-                onClick = { if (mode != TraceMode.DIRECT) { controller.stop(); live = false }; mode = TraceMode.DIRECT },
-                label = { Text(stringResource(R.string.trace_mode_direct)) }
-            )
-            FilterChip(
-                selected = mode == TraceMode.VPN,
-                onClick = { if (mode != TraceMode.VPN) { controller.stop(); live = false }; mode = TraceMode.VPN },
-                label = { Text(stringResource(R.string.trace_mode_vpn)) }
-            )
-            FilterChip(
-                selected = mode == TraceMode.REMOTE,
-                onClick = { if (mode != TraceMode.REMOTE) { controller.stop(); live = false }; mode = TraceMode.REMOTE },
-                label = { Text(stringResource(R.string.trace_mode_remote)) }
-            )
-        }
-        if (mode == TraceMode.REMOTE) {
-            OutlinedTextField(
-                value = remoteCity,
-                onValueChange = { remoteCity = it },
-                label = { Text(stringResource(R.string.trace_remote_city)) },
-                singleLine = true,
-                enabled = !running,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = remoteConsent,
-                    onCheckedChange = { remoteConsent = it },
-                    enabled = !running
-                )
-                Text(
-                    stringResource(R.string.trace_remote_consent),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            Text(
-                stringResource(R.string.trace_remote_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Windows parity: single Trace/Cancel toggle button.
-            Button(
-                onClick = { if (running) { live = false; controller.stop() } else start() },
-                enabled = running || mode != TraceMode.REMOTE || remoteConsent ||
-                    target.trim().startsWith("#")
-            ) {
-                Text(
-                    stringResource(
-                        if (running) R.string.trace_cancel else R.string.trace_action
-                    )
-                )
-            }
-            OutlinedButton(onClick = { showDebugLog = true }) {
-                Text(stringResource(R.string.trace_debug_log))
-            }
-            if (mode == TraceMode.VPN) {
-                OutlinedButton(
-                    onClick = {
-                        live = !live
-                        if (live && !running) start()
-                    }
-                ) {
-                    Text(
-                        stringResource(R.string.trace_live) +
-                            if (live) " ✓" else ""
-                    )
-                }
-            }
-        }
-        if (live && liveCountdown > 0) {
-            Text(
-                stringResource(R.string.trace_next_in, liveCountdown),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (engine == null && mode != TraceMode.REMOTE) {
+        if (engine == null) {
             Text(
                 stringResource(R.string.trace_engine_unavailable),
                 style = MaterialTheme.typography.bodySmall,
@@ -527,33 +427,118 @@ fun TraceScreen(
                 )
             }
             if (current.hops.isNotEmpty()) TraceHopRail(current.hops)
-            // Owner direction 2026-12-19: hops as a faded live-comments
-            // style overlay on the globe, not prominent cards. Tap opens
-            // the full list; the rest of the globe stays interactive.
-            Box(Modifier.fillMaxWidth()) {
-                TraceGlobe(
-                    hops = current.hops,
-                    origin = origin?.let {
-                        TraceLocation(it.country, it.latitude, it.longitude)
-                    },
-                    status = current.status,
-                    contentDescription = stringResource(R.string.trace_globe_desc),
-                    selectedIndex = selectedHop,
-                    camera = TraceUiState.camera,
-                    onSelectHop = { selectedHop = it }
-                )
-                if (current.hops.isNotEmpty()) {
-                    TraceHopOverlay(
-                        hops = current.hops,
-                        target = current.target,
-                        activeIndex = selectedHop
-                            ?: current.hops.lastOrNull { it.answered }?.index
-                            ?: current.hops.last().index,
-                        onExpand = { showHopList = true },
-                        modifier = Modifier.align(Alignment.BottomStart)
+        }
+        // The globe is always present: with the VPN off and before any
+        // trace it shows the current (pre-connect) IP location marker;
+        // after a trace the same globe carries the route. Hops use the
+        // faded live-comments overlay, not prominent cards.
+        val current = measurement
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            TraceGlobe(
+                hops = current?.hops.orEmpty(),
+                origin = origin?.let {
+                    TraceLocation(it.country, it.latitude, it.longitude)
+                },
+                originLabel = origin?.let {
+                    stringResource(
+                        if (shouldRefreshCurrentOrigin(session.phase)) {
+                            R.string.trace_current_location_marker
+                        } else {
+                            R.string.trace_origin_marker
+                        },
+                        it.country
                     )
+                },
+                status = current?.status ?: TraceStatus.CANCELLED,
+                contentDescription = stringResource(R.string.trace_globe_desc),
+                selectedIndex = selectedHop,
+                camera = TraceUiState.camera,
+                onSelectHop = { selectedHop = it }
+            )
+            current?.takeIf { it.hops.isNotEmpty() }?.let { active ->
+                TraceHopOverlay(
+                    hops = active.hops,
+                    target = active.target,
+                    activeIndex = selectedHop
+                        ?: active.hops.lastOrNull { it.answered }?.index
+                        ?: active.hops.last().index,
+                    onExpand = { showHopList = true },
+                    modifier = Modifier.align(Alignment.BottomStart)
+                )
+            }
+            if (showHistory) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth().heightIn(max = 260.dp)
+                ) {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            stringResource(R.string.trace_history),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (history.isEmpty()) {
+                            Text(
+                                stringResource(R.string.trace_history_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        history.forEach { entry ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    controller.restore(entry.measurement)
+                                    selectedHop = null
+                                    showHistory = false
+                                    if (entry.originCountry != null &&
+                                        entry.originLatitude != null &&
+                                        entry.originLongitude != null
+                                    ) {
+                                        origin = OriginRecord(
+                                            entry.originCountry,
+                                            entry.originLatitude,
+                                            entry.originLongitude,
+                                            entry.atMillis
+                                        )
+                                    }
+                                }
+                            ) {
+                                Column(
+                                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        java.text.SimpleDateFormat(
+                                            "yyyy-MM-dd HH:mm", Locale.US
+                                        ).format(java.util.Date(entry.atMillis)) +
+                                            " · " + (entry.originCountry ?: "—") +
+                                            " → " + entry.destination.ifBlank { "—" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        stringResource(entry.measurement.status.titleRes()) +
+                                            " · " + stringResource(
+                                                R.string.trace_stats, entry.answered,
+                                                entry.measurement.hops.size, entry.mapped
+                                            ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
+        }
+        measurement?.let { current ->
             // Windows parity: selectable marker detail card.
             selectedHop?.let { index ->
                 current.hops.firstOrNull { it.index == index }?.let { hop ->
@@ -615,30 +600,17 @@ fun TraceScreen(
                     }
                 }
             }
-            Text(
-                origin?.let {
-                    stringResource(R.string.trace_origin_line, it.country)
-                } ?: stringResource(R.string.trace_origin_unknown),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                stringResource(R.string.trace_map_caption),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (answered > mapped) {
+            val answeredCount = current.hops.count { it.index > 0 && it.answered }
+            val mappedCount = current.hops.count { it.location != null }
+            if (answeredCount > mappedCount) {
                 Text(
-                    stringResource(R.string.trace_unmapped_note, answered - mapped),
+                    stringResource(
+                        R.string.trace_unmapped_note, answeredCount - mappedCount
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                stringResource(R.string.trace_drag_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             if (showHopList) {
                 AlertDialog(
                     onDismissRequest = { showHopList = false },
@@ -658,6 +630,47 @@ fun TraceScreen(
                     }
                 )
             }
+        }
+        Text(
+            origin?.let {
+                stringResource(
+                    if (shouldRefreshCurrentOrigin(session.phase)) {
+                        R.string.trace_current_location_line
+                    } else {
+                        R.string.trace_origin_line
+                    },
+                    it.country
+                )
+            } ?: stringResource(
+                if (shouldRefreshCurrentOrigin(session.phase)) {
+                    R.string.trace_current_location_unknown
+                } else {
+                    R.string.trace_origin_unknown
+                }
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showHistory = !showHistory }) {
+                Text(
+                    stringResource(R.string.trace_history) +
+                        if (history.isNotEmpty()) " (${history.size})" else ""
+                )
+            }
+            OutlinedButton(onClick = { showDebugLog = true }) {
+                Text(stringResource(R.string.trace_debug_log))
+            }
+        }
+        Button(
+            onClick = { if (running) controller.stop() else start() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                stringResource(
+                    if (running) R.string.trace_stop else R.string.trace_start
+                )
+            )
         }
     }
 }

@@ -191,6 +191,13 @@
     <string name="trace_anycast">Anycast — location unknown</string>
     <string name="trace_origin_line">Origin ≈ %1$s (pre-connect IP location, approximate, via Cloudflare)</string>
     <string name="trace_origin_unknown">Origin unknown — captured before connecting</string>
+    <string name="trace_current_location_line">Current location ≈ %1$s (approximate IP location while VPN is off, via Cloudflare)</string>
+    <string name="trace_current_location_unknown">Current location unknown — captured while VPN is off</string>
+    <string name="trace_current_location_marker">Current location ≈ %1$s</string>
+    <string name="trace_origin_marker">Origin ≈ %1$s</string>
+    <string name="trace_one_mode_note">Your current location is saved before the VPN connects; Start traces the route to the selected server.</string>
+    <string name="trace_history">Trace history</string>
+    <string name="trace_history_empty">No past traces yet.</string>
     <string name="trace_drag_hint">Drag the globe to rotate. Dashed segments span hops with unknown location.</string>
     <string name="trace_origin">from %1$s</string>
     <string name="trace_direct_note">Direct mode runs outside the VPN tunnel, on your physical network, toward the selected server endpoint.</string>

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
@@ -63,6 +64,7 @@ class TraceCameraState {
 fun TraceGlobe(
     hops: List<TraceHop>,
     origin: TraceLocation? = null,
+    originLabel: String? = null,
     camera: TraceCameraState? = null,
     status: TraceStatus = TraceStatus.RUNNING,
     modifier: Modifier = Modifier,
@@ -129,6 +131,15 @@ fun TraceGlobe(
             centerLon = firstLocation.longitude
         }
     }
+    // Before any trace (or with no mapped hops yet) frame the current /
+    // pre-connect origin so its marker is actually visible on entry,
+    // unless the user has taken over the camera.
+    LaunchedEffect(origin, located.isEmpty()) {
+        if (!userMoved && located.isEmpty() && origin != null) {
+            val (lat, lon, targetZoom) = currentLocationCamera(origin)
+            centerLat = lat; centerLon = lon; zoom = targetZoom
+        }
+    }
     // Once the route is found, frame its region: animate centre + zoom to
     // fit all located hops, unless the user has taken over the camera.
     val routeFound = status == TraceStatus.REACHED || status == TraceStatus.UNCONFIRMED
@@ -160,8 +171,7 @@ fun TraceGlobe(
 
     Canvas(
         modifier
-            .fillMaxWidth()
-            .aspectRatio(1f).heightIn(max = 430.dp)
+            .fillMaxSize()
             .semantics { this.contentDescription = contentDescription }
             .pointerInput(Unit) {
                 // Drag rotates, pinch zooms; redraws happen only on state
@@ -186,11 +196,13 @@ fun TraceGlobe(
                         }
                     )
                 }, onDoubleTap = {
-                    zoom = 1f
                     userMoved = false
-                    firstLocation?.let {
-                        centerLat = it.latitude
-                        centerLon = it.longitude
+                    val home = firstLocation ?: origin
+                    if (home != null) {
+                        val (lat, lon, targetZoom) = currentLocationCamera(home)
+                        centerLat = lat; centerLon = lon; zoom = targetZoom
+                    } else {
+                        centerLat = 20.0; centerLon = 0.0; zoom = 1f
                     }
                 })
             }
@@ -275,6 +287,43 @@ fun TraceGlobe(
                 drawCircle(Color(0xFF818CF8).copy(alpha = 0.3f), 11.dp.toPx(), point)
                 drawCircle(Color(0xFF6366F1), 7.dp.toPx(), point)
                 drawCircle(Color.White, 2.5.dp.toPx(), point)
+                // Label the marker itself (current location while VPN off,
+                // pre-connect origin while connected), edge-safe like the
+                // hop labels: explicit size, clamped, skipped if no room.
+                originLabel?.let { label ->
+                    val style = TextStyle(color = labelColor, fontSize = 10.sp)
+                    val measured = textMeasurer.measure(label, style)
+                    val desiredY = if (point.y > size.height * 0.72f) {
+                        point.y - 11.dp.toPx() - measured.size.height - 6.dp.toPx()
+                    } else {
+                        point.y + 11.dp.toPx() + 4.dp.toPx()
+                    }
+                    safeLabelTopLeft(
+                        point.x - measured.size.width / 2f, desiredY,
+                        measured.size.width.toFloat(), measured.size.height.toFloat(),
+                        size.width, size.height
+                    )?.let { topLeft ->
+                        drawRoundRect(
+                            color = sphere.copy(alpha = 0.92f),
+                            topLeft = Offset(topLeft.x - 4.dp.toPx(), topLeft.y - 2.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(
+                                measured.size.width + 8.dp.toPx(),
+                                measured.size.height + 4.dp.toPx()
+                            ),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+                        )
+                        drawText(
+                            textMeasurer = textMeasurer,
+                            text = label,
+                            topLeft = topLeft,
+                            style = style,
+                            size = androidx.compose.ui.geometry.Size(
+                                measured.size.width.toFloat(),
+                                measured.size.height.toFloat()
+                            )
+                        )
+                    }
+                }
             }
         }
 
@@ -464,6 +513,17 @@ fun TraceGlobe(
     }
 }
 
+
+/**
+ * Camera framing for a lone current/pre-connect origin marker: centred on
+ * the approximate country position at a modest zoom, latitude clamped so
+ * the view is never polar.
+ */
+internal fun currentLocationCamera(
+    origin: TraceLocation
+): Triple<Double, Double, Float> = Triple(
+    origin.latitude.coerceIn(-55.0, 55.0), origin.longitude, 1.35f
+)
 
 /**
  * Clamps a label's top-left so the whole label stays inside the canvas.

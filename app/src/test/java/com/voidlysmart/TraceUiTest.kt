@@ -291,3 +291,61 @@ class TraceStateHolderTest {
         assertEquals(null, endpointCityLabel(""))
     }
 }
+
+
+class TraceCurrentLocationTest {
+    @Test fun refreshOnlyWhileVpnOff() {
+        assertTrue(shouldRefreshCurrentOrigin(Phase.Disconnected))
+        assertTrue(shouldRefreshCurrentOrigin(Phase.Failed))
+        assertTrue(!shouldRefreshCurrentOrigin(Phase.Connecting))
+        assertTrue(!shouldRefreshCurrentOrigin(Phase.Connected))
+        assertTrue(!shouldRefreshCurrentOrigin(Phase.Reconnecting))
+        assertTrue(!shouldRefreshCurrentOrigin(Phase.Disconnecting))
+    }
+
+    @Test fun cameraCentresOriginAtModestZoom() {
+        val (lat, lon, zoom) = currentLocationCamera(
+            TraceLocation("IR", 32.42, 53.68)
+        )
+        assertEquals(32.42, lat, 0.001)
+        assertEquals(53.68, lon, 0.001)
+        assertEquals(1.35f, zoom, 0.001f)
+    }
+
+    @Test fun cameraNeverPolar() {
+        val (lat, _, _) = currentLocationCamera(
+            TraceLocation("AQ", -89.0, 0.0)
+        )
+        assertEquals(-55.0, lat, 0.001)
+    }
+}
+
+class TraceOneModeHistoryTest {
+    @Test fun internalModeFollowsConnection() {
+        assertEquals(TraceMode.DIRECT, internalTraceMode(Phase.Disconnected))
+        assertEquals(TraceMode.VPN, internalTraceMode(Phase.Connected))
+        assertEquals(TraceMode.DIRECT, internalTraceMode(Phase.Connecting))
+    }
+
+    @Test fun historyRoundTrip() {
+        val entry = historyEntry(
+            123L, OriginRecord("IR", 32.42, 53.68, 100L), "Amsterdam",
+            TraceMeasurement(
+                TraceMode.DIRECT, "ams.voidly.ai",
+                hops = listOf(
+                    TraceHop(1, "192.0.2.1", 10.0, TraceLocation("IR", 32.42, 53.68)),
+                    TraceHop(2, null, null)
+                ),
+                status = TraceStatus.UNCONFIRMED
+            )
+        )
+        val decoded = decodeHistory(encodeHistory(listOf(entry)))
+        assertEquals(1, decoded.size)
+        assertEquals("Amsterdam", decoded[0].destination)
+        assertEquals("IR", decoded[0].originCountry)
+        assertEquals(1, decoded[0].answered)
+        assertEquals(1, decoded[0].mapped)
+        assertEquals(TraceStatus.UNCONFIRMED, decoded[0].measurement.status)
+        assertEquals("192.0.2.1", decoded[0].measurement.hops[0].address)
+    }
+}
