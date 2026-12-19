@@ -349,3 +349,13 @@ class TraceOneModeHistoryTest {
         assertEquals("192.0.2.1", decoded[0].measurement.hops[0].address)
     }
 }
+
+class TraceMaskTest {
+    @Test fun windowsMasking() {
+        assertEquals("8.8.••.••", maskAddress("8.8.8.8"))
+        assertEquals("192.168.••.••", maskAddress("192.168.1.20"))
+        assertEquals("2606:4700:••:••", maskAddress("2606:4700:4700::1111"))
+        assertEquals(null, maskAddress(null))
+        assertEquals("ams.voidly.ai", maskAddress("ams.voidly.ai"))
+    }
+}

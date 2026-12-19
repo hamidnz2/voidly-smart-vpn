@@ -110,6 +110,18 @@ internal fun shouldRefreshCurrentOrigin(phase: Phase): Boolean =
     phase == Phase.Disconnected || phase == Phase.Failed
 
 /** One-mode UI (owner slide approval): engine mode follows connection state. */
+/** Windows masking: first two IPv4 octets, rest hidden (8.8.••.••). */
+internal fun maskAddress(address: String?): String? {
+    val a = address?.trim()?.ifBlank { null } ?: return null
+    return if (':' in a) {
+        val parts = a.split(':').filter { it.isNotEmpty() }
+        if (parts.size >= 2) parts[0] + ":" + parts[1] + ":••:••" else "••:••"
+    } else {
+        val parts = a.split('.')
+        if (parts.size == 4) parts[0] + "." + parts[1] + ".••.••" else a
+    }
+}
+
 internal fun internalTraceMode(phase: Phase): TraceMode =
     if (phase == Phase.Connected) TraceMode.VPN else TraceMode.DIRECT
 
@@ -570,7 +582,7 @@ fun TraceScreen(
                                 LocalLayoutDirection provides LayoutDirection.Ltr
                             ) {
                                 Text(
-                                    hop.address ?: stringResource(
+                                    maskAddress(hop.address) ?: stringResource(
                                         if (hop.index == 0) {
                                             R.string.trace_origin_hop
                                         } else {
@@ -730,7 +742,7 @@ private fun TraceHopOverlay(
                 animationSpec = tween(if (reducedMotion) 0 else 350),
                 label = "hopOverlayAlpha"
             )
-            val address = hop.address ?: stringResource(
+            val address = maskAddress(hop.address) ?: stringResource(
                 if (hop.index == 0) R.string.trace_origin_hop else R.string.probe_silent
             )
             val rtt = hop.rttMillis?.let {
@@ -799,7 +811,7 @@ private fun TraceHopRow(hop: TraceHop) {
             Column(Modifier.weight(1f)) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
-                        hop.address ?: stringResource(
+                        maskAddress(hop.address) ?: stringResource(
                             if (hop.index == 0) {
                                 R.string.trace_origin_hop
                             } else {
