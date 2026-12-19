@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.voidlysmart"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.voidlysmart"
         minSdk = if (providers.gradleProperty("android8").isPresent) 26 else 24
@@ -14,6 +15,12 @@ android {
         versionCode = 15
         versionName = "0.6.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
     splits {
         abi {

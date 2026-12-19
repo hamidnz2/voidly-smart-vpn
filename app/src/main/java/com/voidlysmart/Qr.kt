@@ -2,8 +2,6 @@ package com.voidlysmart
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Bundle
-import android.view.WindowManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -17,12 +15,7 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.*
 import com.journeyapps.barcodescanner.CaptureActivity
 
-class QrScanner : CaptureActivity() {
-    override fun onCreate(state: Bundle?) {
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        super.onCreate(state)
-    }
-}
+class QrScanner : CaptureActivity()
 
 internal object Qr {
     fun pixels(raw: String, size: Int): IntArray {
