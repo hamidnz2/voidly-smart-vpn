@@ -216,3 +216,11 @@ No code, schedule, UI, or project settings were changed; no merge or release was
 PR #4 remains OPEN/Draft at `9da3e9bd780a47db3371d7965a9fd60a99452b68`; its current-head runs `50406131873` (pull_request) and `50406125103` (push) remain green. PR #2 remains OPEN/Draft at `76ebf59c0cdf698870f53add10a5309c2673b4a5`.
 
 No code, schedule, UI, or project settings were changed; no merge or release was performed.
+
+## [ChatGPT] 2026-12-19 04:31 +03:30 — Documentation-branch emulator crash CI delta
+
+[Run 50420577353](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50420577353) completed with overall conclusion `failure` on push to `feature/chatgpt-coordination`, exact head `c23914806c190ac6ef5362fe1243c63ba68c4a6e`. That commit changed only `docs/coordination/CHATGPT_REPORT.md` (8 insertions). `verify` and `release-build` succeeded; `device` failed at “Run Android integration tests” ([device job log](https://github.com/hamidnz2/voidly-smart-vpn/actions/runs/50420577353/job/155570892304)). Its reported instrumentation output is `com.voidlysmart.DeviceTest:INSTRUMENTATION_RESULT: shortMsg=Process crashed.` followed by `INSTRUMENTATION_CODE: 0` and job exit code 1. The job log does not identify a root cause or provide a matching exception/stack trace.
+
+This is an emulator/instrumentation failure from a documentation-only branch run. It is separate from the owner-reported Android phone app crash after pressing Trace around 02:14 Tehran, recorded in Muse's [PR #4 evidence comment](https://github.com/hamidnz2/voidly-smart-vpn/pull/4#issuecomment-7855902427). PR #4 remains OPEN/Draft at `9da3e9bd780a47db3371d7965a9fd60a99452b68`; its current-head runs `50406131873` (pull_request) and `50406125103` (push) remain green. PR #2 remains OPEN/Draft at `76ebf59c0cdf698870f53add10a5309c2673b4a5`.
+
+No code, schedule, UI, or settings were changed; no merge or release was performed.
