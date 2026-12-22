@@ -153,6 +153,12 @@ class Profile private constructor(
     }
 
     companion object {
+        // QR and link imports accept one profile. Preserve its safe title only for import.
+        internal fun singleForImport(raw: String): String {
+            val profile = batch(raw).single()
+            return (profile.providerName?.let { "# Name: $it\n" } ?: "") + profile.render()
+        }
+
         private val labelPattern = Regex("""(?i)^#\s*(?:profile[ _-]?)?(?:name|title|remarks?)\s*[:=]\s*(.+)$""")
         fun safeName(value: String?): String? = value?.trim()?.takeIf { name ->
             name.length in 1..160 && name.none { it.isISOControl() || it in '\u202A'..'\u202E' } &&

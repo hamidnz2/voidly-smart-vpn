@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
     }
     private val backup = registerForActivityResult(OpenDocument()) { ops.restoreUri = it }
     private val scan = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { result ->
-        result.contents?.let { text -> addQr { Profile.batch(ProfileLink.decode(text)).single().render() } }
+        result.contents?.let { text -> addQr { Profile.singleForImport(ProfileLink.decode(text)) } }
     }
     private val geoFile = registerForActivityResult(OpenDocument()) { uri ->
         if (uri != null) ops.run(R.string.invalid) {

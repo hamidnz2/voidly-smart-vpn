@@ -34,6 +34,18 @@ class SharingTest {
         check(runCatching { Qr.decode(Qr.pixels("https://example.test", 500), 500, 500) }.isFailure)
     }
 
+    @Test fun qrAndLinksRetainTheProviderTitle() {
+        val name = "🇩🇪 Frankfurt #۱"
+        val raw = "# Title: $name\n" + profile()
+        val link = ProfileLink.encode(raw)
+        val qr = Qr.decode(Qr.pixels(link, 900), 900, 900)
+        for (text in listOf(ProfileLink.decode(link), qr)) {
+            val parsed = Profile.batch(text).single()
+            assertEquals(name, parsed.providerName)
+            assertFalse(parsed.render().contains(name))
+        }
+    }
+
     @Test fun linkRoundTrip() {
         val p = Profile.batch(profile(randomKey())).single().render()
         val link = ProfileLink.encode(p)
@@ -54,7 +66,7 @@ class SharingTest {
         assertNull(ConfGrant.find(uri, 201))
         val groups = serverGroups(listOf(row, row.copy(label = "Voidly de", voidlyRegion = "de"), row.copy(source = "a"),
             row.copy(source = "b"), row.copy(source = "a")))
-        assertEquals(setOf("manual", "voidly", "a", "b"), groups.keys)
+        assertEquals(listOf("voidly", "a", "b", "manual"), groups.keys.toList())
         assertEquals(2, groups["a"]?.size)
     }
 

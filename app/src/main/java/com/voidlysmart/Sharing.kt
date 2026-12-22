@@ -19,7 +19,7 @@ internal object ProfileLink {
         if (!input.startsWith(prefix)) return text
         require(input.length <= 180000)
         val raw = codec.decode(input.removePrefix(prefix)).decodeToString(throwOnInvalidSequence = true)
-        return Profile.batch(raw).single().render()
+        return Profile.singleForImport(raw)
     }
 }
 

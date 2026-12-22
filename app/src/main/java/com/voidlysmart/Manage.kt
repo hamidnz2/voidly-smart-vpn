@@ -30,7 +30,7 @@ import kotlinx.coroutines.*
 
 internal fun serverGroups(rows: List<Server>) = rows.groupBy {
     it.source ?: if (it.regionId() != null) "voidly" else "manual"
-}.toSortedMap()
+}.toSortedMap(compareBy<String> { it != "voidly" }.thenBy { it })
 
 @Composable
 fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabled: Boolean,
@@ -49,7 +49,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     var naming by remember { mutableStateOf<String?>(null) }
     val names = remember { app.getSharedPreferences("feed_names", 0) }
     var titles by remember { mutableStateOf(names.all.toMap()) }
-    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    var collapsed by remember(search) { mutableStateOf(emptySet<String>()) }
     val shown = rows.filter { row ->
         (!favorites || row.favorite) && (row.label.contains(search.trim(), true) ||
             row.voidlyRegion.orEmpty().contains(search.trim(), true))
@@ -92,7 +92,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
             }
             if (!enabled && !working) Hint(tr(R.string.switch_note))
             if (rows.isNotEmpty()) {
-                if (rows.size > 4) OutlinedTextField(search, { search = it.take(100) },
+                if (rows.size > 4 || search.isNotEmpty()) OutlinedTextField(search, { search = it.take(100) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text(tr(R.string.search_profiles)) },
                     trailingIcon = { if (search.isNotEmpty()) IconButton({ search = "" }) {

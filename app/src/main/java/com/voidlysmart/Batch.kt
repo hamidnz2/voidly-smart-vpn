@@ -56,7 +56,12 @@ internal suspend fun fetchBatch(ids: List<String>, existing: Set<String>,
     report(false)
 }
 
-internal fun Operations.downloadAll(app: SmartApp, connectOnFirst: Boolean = false) = run(R.string.issue_failed) {
+internal fun Operations.downloadAll(
+    app: SmartApp,
+    connectOnFirst: Boolean = false,
+    fetch: (String) -> String = ::fetchHttps,
+    issue: suspend (String, String?) -> Server = app.repository::issueVoidly
+) = run(R.string.issue_failed) {
     stopBatch = false
     batch.value = BatchState(0,0,0,0,true)
     try {
@@ -67,13 +72,13 @@ internal fun Operations.downloadAll(app: SmartApp, connectOnFirst: Boolean = fal
             connectRequests.trySend(current.id)
             return@run 0
         }
-        val raw = fetchHttps("https://api.voidly.ai/v1/vpn/availability")
+        val raw = fetch("https://api.voidly.ai/v1/vpn/availability")
         val available = availability(raw, System.currentTimeMillis())
         val ids = available.ids
         val known = currentRegions(rows, Instant.now())
         var choose = rows.none { it.id == app.settings.value.selected }
         fetchBatch(ids, known, { stopBatch }, { batch.value = it }) { id ->
-            val row = app.repository.issueVoidly(id, available.cityFor(id))
+            val row = issue(id, available.cityFor(id))
             if (choose) {
                 app.change { it.copy(selected = row.id) }
                 choose = false

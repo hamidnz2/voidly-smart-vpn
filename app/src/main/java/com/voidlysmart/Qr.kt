@@ -29,7 +29,7 @@ internal object Qr {
         val source = RGBLuminanceSource(w, h, pixels)
         val text = QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)),
             mapOf(DecodeHintType.TRY_HARDER to true)).text
-        return Profile.batch(ProfileLink.decode(text)).single().render()
+        return Profile.singleForImport(ProfileLink.decode(text))
     }
 
     fun fromImage(bytes: ByteArray): String {

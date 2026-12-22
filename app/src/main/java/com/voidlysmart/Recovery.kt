@@ -2,7 +2,7 @@ package com.voidlysmart
 
 /**
  * One instance belongs to a single foreground session. A round visits each eligible
- * exit at most once. Only a stable, verified connection renews the retry budget.
+ * exit at most once. A stable, verified connection resets the retry delay.
  */
 internal class Recovery(private val settings: Settings) {
     private var round = 1

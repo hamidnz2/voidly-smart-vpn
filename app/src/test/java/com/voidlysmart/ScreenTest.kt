@@ -26,6 +26,30 @@ class ScreenTest {
          "regions":[{"id":"test","city":"$city","status":"available"}]}
     """.trimIndent()
 
+    @Test fun firstConnectionSelectsTheIssuedProfileAndRequestsVpnOnce() {
+        val app = ui.activity.app
+        val ops = Operations()
+        val original = app.settings.value.selected
+        val row = Server("first", "Provider title", byteArrayOf(), false, voidlyRegion = "test")
+        try {
+            ui.runOnIdle {
+                ops.downloadAll(app, connectOnFirst = true, fetch = { availableRegion("Berlin") }) { id, city ->
+                    check(id == row.voidlyRegion && city == "Berlin")
+                    app.repository.dao.save(listOf(row))
+                    row
+                }
+            }
+            waitForLookup(ops)
+            check(ops.batch.value?.added == 1)
+            check(app.settings.value.selected == row.id)
+            check(ops.connectRequests.tryReceive().getOrNull() == row.id)
+            check(ops.connectRequests.tryReceive().isFailure)
+        } finally {
+            app.change { it.copy(selected = original) }
+            kotlinx.coroutines.runBlocking { app.repository.dao.delete(row.id) }
+        }
+    }
+
     @Test fun regionLookupCanRetryAfterFailure() {
         val ops = ui.activity.ops
         ui.runOnIdle { ops.regions { throw java.io.IOException() } }
