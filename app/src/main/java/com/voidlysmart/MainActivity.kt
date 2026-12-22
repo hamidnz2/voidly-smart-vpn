@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
                     val name = contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "VPN"
                     val data = requireNotNull(contentResolver.openInputStream(file)).bounded()
-                    val rows = app.repository.add(data.decodeToString(throwOnInvalidSequence = true), name.substringBeforeLast('.'))
+                    val rows = app.repository.add(data.decodeToString(throwOnInvalidSequence = true), name.removeSuffix(".conf"))
                     last = rows.last().id
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { invalid++ }

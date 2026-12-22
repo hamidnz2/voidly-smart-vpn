@@ -42,7 +42,9 @@ object VoidlyIssuer {
             .map { it.substringBefore('#').trim() }.filter { it.isNotBlank() }.joinToString("\n")
         require(clean.startsWith("[Interface]"))
         require(clean.lineSequence().none { it.substringBefore('=').trim().equals("PrivateKey", true) })
-        val full = clean.replaceFirst("[Interface]", "[Interface]\nPrivateKey = $key")
+        val full = template.removePrefix("\uFEFF").lineSequence().joinToString("\n") { line ->
+            if (line.substringBefore('#').trim() == "[Interface]") "[Interface]\nPrivateKey = $key" else line
+        }
         return Profile.batch(full).single().also { require(!it.awg) }
     }
 
@@ -57,7 +59,7 @@ object VoidlyIssuer {
         val expiry = Instant.parse(response.getString("expiresAt"))
         require(expiry.isAfter(Instant.now()))
         val wg = response.getJSONObject("wg")
-        val name = listOf(wg.optString("name", ""), wg.optString("filename", ""),
+        val name = listOf(wg.optString("name", ""), profile.providerName, wg.optString("filename", ""),
             response.optString("regionName", ""), response.optString("city", ""))
             .firstNotNullOfOrNull(Profile::safeName)
         return IssuedProfile(actual, profile, expiry.toEpochMilli(), name)

@@ -10,6 +10,7 @@ android {
     ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.voidlysmart"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = if (providers.gradleProperty("android8").isPresent) 26 else 24
         targetSdk = 36
         versionCode = 15
@@ -32,7 +33,10 @@ android {
     }
     buildFeatures { compose = true; aidl = true; buildConfig = true }
     if (providers.gradleProperty("preview").isPresent) {
-        buildTypes.getByName("debug") { applicationIdSuffix = ".preview" }
+        buildTypes.getByName("debug") {
+            applicationIdSuffix = ".preview"
+            manifestPlaceholders["appLabel"] = "Voidly Preview"
+        }
     }
     providers.gradleProperty("cityAssets").orNull?.let { dir ->
         sourceSets.getByName("debug").assets.srcDir(file(dir))

@@ -113,7 +113,6 @@ internal object TraceUiState {
 internal fun shouldRefreshCurrentOrigin(phase: Phase): Boolean =
     phase == Phase.Disconnected || phase == Phase.Failed
 
-/** One-mode UI (owner slide approval): engine mode follows connection state. */
 /** Windows masking: first two IPv4 octets, rest hidden (8.8.••.••). */
 internal fun maskAddress(address: String?): String? {
     val a = address?.trim()?.ifBlank { null } ?: return null
@@ -311,8 +310,9 @@ fun TraceScreen(
             }
         }
     }
-    val effectiveLocate = locate ?: remember(context) {
-        { address: String -> TraceGeo.locate(context.applicationContext, address) }
+    val app = context.applicationContext
+    val effectiveLocate = locate ?: remember(app) {
+        { address: String -> TraceGeo.locate(app, address) }
     }
     val controller = remember(engine, effectiveLocate) {
         TraceUiState.controller
@@ -407,7 +407,9 @@ fun TraceScreen(
         if (m.status == TraceStatus.RUNNING || m.hops.isEmpty()) return@LaunchedEffect
         if (m === TraceUiState.savedMeasurement) return@LaunchedEffect
         TraceUiState.savedMeasurement = m
-        val destination = endpointCityLabel(m.target) ?: m.target
+        val destination = endpointCityLabel(m.target)
+            ?: if (RemoteTraceroute.isIpv4Literal(m.target) || ':' in m.target) maskAddress(m.target).orEmpty()
+            else m.target
         withContext(Dispatchers.IO) {
             history = TraceHistory.add(
                 context.applicationContext,
@@ -416,7 +418,7 @@ fun TraceScreen(
         }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-    val viewport = maxOf(maxHeight, 560.dp)
+    val viewport = maxOf(maxHeight, if (selectedHop == null) 560.dp else 720.dp)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).height(viewport)
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -482,9 +484,13 @@ fun TraceScreen(
                                 type = "text/plain"
                                 putExtra(android.content.Intent.EXTRA_TEXT, logText)
                             }
-                            context.startActivity(
-                                android.content.Intent.createChooser(intent, null)
-                            )
+                            try {
+                                context.startActivity(android.content.Intent.createChooser(intent, null)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(context, R.string.retry_error,
+                                    android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }) { Text(stringResource(R.string.trace_debug_share)) }
                         TextButton(onClick = {
                             TraceDebugLog.clear(); logText = ""
