@@ -34,6 +34,18 @@ class SharingTest {
         check(runCatching { Qr.decode(Qr.pixels("https://example.test", 500), 500, 500) }.isFailure)
     }
 
+    @Test fun generatedQrWithAmbiguousAlignmentStillImports() {
+        // These deterministic fixtures reproduce ZXing 3.5.3 detector failures.
+        for (seed in listOf(10L, 67L, 157L, 218L, 239L)) {
+            val rng = java.util.Random(seed)
+            fun sample() = java.util.Base64.getEncoder().encodeToString(ByteArray(32).also(rng::nextBytes))
+            val first = sample()
+            val config = profile(sample()).replace(Regex("PrivateKey = .*"), "PrivateKey = " + first)
+            val raw = Profile.batch(config).single().render()
+            check(Qr.decode(Qr.pixels(raw, 900), 900, 900) == raw)
+        }
+    }
+
     @Test fun qrAndLinksRetainTheProviderTitle() {
         val name = "🇩🇪 Frankfurt #۱"
         val raw = "# Title: $name\n" + profile()
