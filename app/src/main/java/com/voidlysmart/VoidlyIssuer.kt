@@ -6,7 +6,7 @@ import java.net.URL
 import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 
-class IssuedProfile(val region: String, val profile: Profile, val expiry: Long)
+class IssuedProfile(val region: String, val profile: Profile, val expiry: Long, val name: String? = null)
 class IssuanceError(val status: Int) : Exception()
 
 object VoidlyIssuer {
@@ -56,6 +56,10 @@ object VoidlyIssuer {
         val profile = assemble(response.getJSONObject("wg").getString("config"), pair.privateKey.toBase64())
         val expiry = Instant.parse(response.getString("expiresAt"))
         require(expiry.isAfter(Instant.now()))
-        return IssuedProfile(actual, profile, expiry.toEpochMilli())
+        val wg = response.getJSONObject("wg")
+        val name = listOf(wg.optString("name", ""), wg.optString("filename", ""),
+            response.optString("regionName", ""), response.optString("city", ""))
+            .firstNotNullOfOrNull(Profile::safeName)
+        return IssuedProfile(actual, profile, expiry.toEpochMilli(), name)
     }
 }

@@ -25,11 +25,11 @@ class Repository(
     private fun record(p: Profile, label: String, source: String?, old: Server? = null): Server {
         val id = old?.id ?: uniqueId()
         val data = seal("profile/$id", p.render())
-        return Server(id, old?.label ?: label, data, p.awg, source, old?.favorite ?: false)
+        return Server(id, p.providerName ?: old?.label ?: label, data, p.awg, source, old?.favorite ?: false)
     }
 
     suspend fun add(raw: String, name: String): List<Server> = lock.withLock {
-        val label = name.filter { it.isLetterOrDigit() || it in " ._-" }.trim().take(35).ifEmpty { "VPN" }
+        val label = Profile.safeName(name) ?: "VPN"
         val profiles = Profile.batch(raw)
         val rows = profiles.mapIndexed { i, p ->
             record(p, label + if (profiles.size > 1) " · ${i+1}" else "", null)
@@ -42,12 +42,13 @@ class Repository(
 
     // Serialize the entire request, but hold the database transaction only for
     // the final compare-and-replace. A user deletion wins over an in-flight job.
-    suspend fun issueVoidly(region: String): Server = requireNotNull(replaceRegion(region, null))
+    suspend fun issueVoidly(region: String, city: String? = null): Server =
+        requireNotNull(replaceRegion(region, null, city))
 
     suspend fun renewVoidly(expected: Server): Server? =
         replaceRegion(requireNotNull(expected.voidlyRegion), expected)
 
-    private suspend fun replaceRegion(region: String, expected: Server?): Server? = issuance.withLock {
+    private suspend fun replaceRegion(region: String, expected: Server?, city: String? = null): Server? = issuance.withLock {
         val before = dao.managed(region)
         if (expected != null && before.none { it.id == expected.id && it.secret.contentEquals(expected.secret) })
             return@withLock null
@@ -56,8 +57,6 @@ class Repository(
         require(!issued.profile.awg && issued.expiry > System.currentTimeMillis())
         if (before.isNotEmpty() || expected != null) require(issued.region == region)
         val actual = issued.region
-        val date = java.time.Instant.ofEpochMilli(issued.expiry).toString().take(10)
-        val label = "Voidly $actual $date"
         db.withTransaction {
             val existing = dao.managed(actual)
             if (actual == region && before.isNotEmpty() && existing.none { r ->
@@ -71,6 +70,8 @@ class Repository(
                 // A legacy collision with unrelated credentials must be reviewed manually.
                 if (existing.size > 1) require(existing.map { read(it).identity }.distinct().size == 1)
             }
+            val label = Profile.safeName(issued.name) ?: Profile.safeName(city?.takeIf { region == actual })
+                ?: old?.label?.takeUnless { legacyExpiry(it) != null } ?: places[actual]?.second ?: actual
             val row = record(issued.profile, label, null, old).copy(label = label, voidlyRegion = actual,
                 expiresAt = issued.expiry, favorite = existing.any { it.favorite })
             dao.save(listOf(row))
@@ -96,7 +97,10 @@ class Repository(
         val rows = batch.mapIndexed { index, p ->
             val prior = old[p.identity]
             // Do not turn a failed server into a healthy one by downloading identical data.
-            if (prior != null && prior.second.render() == p.render()) prior.first
+            if (prior != null && prior.second.render() == p.render()) {
+                val name = p.providerName
+                if (name != null && name != prior.first.label) prior.first.copy(label = name) else prior.first
+            }
             else record(p, "VPN " + feed.id.take(4) + " · " + (index + 1), feed.id, prior?.first)
         }
         db.withTransaction {
@@ -106,7 +110,11 @@ class Repository(
             val writes = rows.filter { row -> previous.none { it === row } }
             if (writes.isNotEmpty()) dao.save(writes.map { row ->
                 val latest = dao.get(row.id)
-                if (latest != null) row.copy(favorite = latest.favorite) else row
+                when {
+                    latest == null -> row
+                    latest.secret.contentEquals(row.secret) -> latest.copy(label = row.label)
+                    else -> row.copy(favorite = latest.favorite)
+                }
             })
         }
         return rows

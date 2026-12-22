@@ -69,12 +69,17 @@ internal object TraceOrigin {
         val conn = URL("https://www.cloudflare.com/cdn-cgi/trace")
             .openConnection() as HttpURLConnection
         try {
-            conn.connectTimeout = 3500
-            conn.readTimeout = 3500
+            conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            conn.connectTimeout = 1800
+            conn.readTimeout = 1800
             conn.setRequestProperty("User-Agent", "VoidlySmart")
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val (_, country) = parseCloudflareTrace(text) ?: return null
-            val location = TraceGeo.locateCountry(context, country) ?: return null
+            if (conn.responseCode != 200) return null
+            val text = conn.inputStream.bounded(8192).decodeToString()
+            val (ip, country) = parseCloudflareTrace(text) ?: return null
+            if (Session.current.value.phase == Phase.Connected) return null
+            val location = TraceGeo.locate(context, ip)?.takeIf { it.granularity == TraceLocationGranularity.CITY }
+                ?: TraceGeo.locateCountry(context, country) ?: return null
             val record = OriginRecord(
                 country, location.latitude, location.longitude,
                 System.currentTimeMillis()

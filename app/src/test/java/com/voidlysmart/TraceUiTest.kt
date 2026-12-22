@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -12,6 +14,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TraceUiTest {
+
+    @Test fun blankRemoteTargetRequiresActivePublicExit() {
+        val connected = Status(Phase.Connected, exitIp = "9.9.9.9")
+        assertEquals("9.9.9.9", remoteDestination(" ", connected))
+        assertEquals(null, remoteDestination("", connected.copy(phase = Phase.Reconnecting)))
+        assertEquals(null, remoteDestination("", connected.copy(exitIp = "10.0.0.1")))
+        assertEquals("#abcdefgh", remoteDestination("#abcdefgh", Status()))
+        assertEquals(null, remoteDestination("#../bad", connected))
+        assertEquals(null, remoteDestination("127.0.0.1", connected))
+    }
+
+    @Test fun liveWaitStopsAndCannotOverwriteRestoredHistory() = runBlocking {
+        val controller = TraceController(engine = { request -> flow {
+            emit(TraceMeasurement(request.mode, "1.1.1.1", status = TraceStatus.UNCONFIRMED))
+        } })
+        controller.start(this, TraceRequest(TraceMode.VPN), repeatWhile = { true })
+        withTimeout(5000) { controller.nextRun.first { it == 15 } }
+        val past = TraceMeasurement(TraceMode.DIRECT, "example.test", status = TraceStatus.REACHED)
+        controller.restore(past)
+        kotlinx.coroutines.yield()
+        assertEquals(past, controller.measurement.value)
+        assertEquals(false, controller.running.value)
+        assertEquals(null, controller.nextRun.value)
+    }
+
+    @Test fun cityIndexResolvesOnlyCoveredAddresses() {
+        val bytes = java.nio.ByteBuffer.allocate(25).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x08080800).putInt(0x080808ff).putInt(1)
+            .putShort(1200).putShort(-3456).put(4).put("City".toByteArray()).putInt(12).array()
+        val index = TraceGeoIndex(bytes)
+        assertEquals("City", index.find("8.8.8.8")?.city)
+        assertEquals(TraceLocationGranularity.CITY, index.find("8.8.8.8")?.granularity)
+        assertEquals(null, index.find("8.8.9.1"))
+        assertEquals(null, index.find("10.0.0.1"))
+        assertTrue(runCatching { TraceGeo.verifyIndex(bytes.inputStream()) }.isFailure)
+    }
 
     @Test fun requestDefaultsAndValidation() {
         val request = TraceRequest(TraceMode.DIRECT)

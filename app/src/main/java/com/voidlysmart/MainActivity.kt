@@ -16,6 +16,9 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -65,6 +68,7 @@ fun Problem.title() = when (this) {
 }
 
 class Operations : ViewModel() {
+    val connectRequests = Channel<String>(Channel.CONFLATED)
     val notices = Channel<Int>(Channel.BUFFERED)
     @Volatile var stopBatch = false
     val batch = MutableStateFlow<BatchState?>(null)
@@ -73,7 +77,6 @@ class Operations : ViewModel() {
     var exportId by mutableStateOf<String?>(null)
     var restoreUri by mutableStateOf<Uri?>(null)
     var exportUri by mutableStateOf<Uri?>(null)
-    private var nextRead = 0L
 
     fun run(error: Int = R.string.retry_error, task: suspend () -> Int) {
         if (!working.compareAndSet(false, true)) return
@@ -87,15 +90,15 @@ class Operations : ViewModel() {
         }
     }
 
-    fun regions() {
-        if (System.currentTimeMillis() < nextRead) return
-        nextRead = System.currentTimeMillis() + 60_000
+    fun regions(fetch: (String) -> String = ::fetchHttps) {
+        // The server sets the lifetime of a successful lookup. Failed requests can be retried.
+        if (regions.value != null) return
         run {
-            val result = availability(fetchHttps("https://api.voidly.ai/v1/vpn/availability"), System.currentTimeMillis())
+            val result = availability(fetch("https://api.voidly.ai/v1/vpn/availability"), System.currentTimeMillis())
             regions.value = result
             viewModelScope.launch {
                 delay((result.expiresAt - System.currentTimeMillis()).coerceAtLeast(0))
-                regions.value = null
+                regions.compareAndSet(result, null)
             }
             0
         }
@@ -142,6 +145,14 @@ class MainActivity : ComponentActivity() {
     private val scan = registerForActivityResult(com.journeyapps.barcodescanner.ScanContract()) { result ->
         result.contents?.let { text -> addQr { Profile.batch(ProfileLink.decode(text)).single().render() } }
     }
+    private val geoFile = registerForActivityResult(OpenDocument()) { uri ->
+        if (uri != null) ops.run(R.string.invalid) {
+            requireNotNull(contentResolver.openInputStream(uri)).use { TraceGeo.install(app, it) }
+            R.string.trace_geo_done
+        }
+    }
+    fun importCities() = geoFile.launch(arrayOf("*/*"))
+
     private val imageQr = registerForActivityResult(OpenDocument()) { uri ->
         if (uri != null) addQr {
             val bytes = requireNotNull(contentResolver.openInputStream(uri)).use { input ->
@@ -171,8 +182,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TraceDebugLog.init(applicationContext)
-        if (Session.current.value.phase == Phase.Disconnected) {
-            Thread { TraceOrigin.capture(applicationContext) }.start()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { app.checkForUpdatesIfDue() }
+                for (id in ops.connectRequests) {
+                    if (app.settings.value.selected == id && !Session.current.value.busy) toggle()
+                }
+            }
         }
         app.scheduleRenewal(app.settings.value.renew)
         enableEdgeToEdge()
@@ -232,7 +248,9 @@ class MainActivity : ComponentActivity() {
 
     fun toggle() {
         if (Session.current.value.busy) {
-            startService(Intent(this, TunnelService::class.java).setAction(TunnelService.STOP))
+            ops.stopBatch = true
+            try { startService(Intent(this, TunnelService::class.java).setAction(TunnelService.STOP)) }
+            catch (_: Exception) { ops.notices.trySend(R.string.stop_error) }
             return
         }
         if (app.settings.value.selected.isBlank()) return Session.fail(Problem.NoServer)
@@ -252,20 +270,7 @@ class MainActivity : ComponentActivity() {
         if (Session.current.value.busy) return
         try {
             if (VpnService.prepare(this) != null) return Session.fail(Problem.Permission)
-            // Owner decision: origin = IP location BEFORE connecting.
-            // Capture (bounded ~3.5s, failure keeps stored origin) must
-            // finish before the tunnel starts, or it would read the VPN
-            // exit location instead.
-            Thread {
-                TraceOrigin.capture(applicationContext)
-                runOnUiThread {
-                    try {
-                        androidx.core.content.ContextCompat.startForegroundService(
-                            this, Intent(this, TunnelService::class.java)
-                        )
-                    } catch (_: Exception) { Session.fail(Problem.Foreground) }
-                }
-            }.start()
+            androidx.core.content.ContextCompat.startForegroundService(this, Intent(this, TunnelService::class.java))
         } catch (_: Exception) { Session.fail(Problem.Foreground) }
     }
 }

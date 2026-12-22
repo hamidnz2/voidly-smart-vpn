@@ -23,6 +23,7 @@ data class Settings(
     val refresh: Boolean = false,
     val renew: Boolean = true,
     val showStatus: Boolean = true,
+    val autoUpdate: Boolean = true,
     val theme: Theme = Theme.System,
     val language: String = "",
     val selected: String = "",
@@ -81,10 +82,12 @@ fun dnsServers(value: String): List<String> {
 // silently widening them. Never include a field value in an exception message.
 class Profile private constructor(
     private val iface: Map<String, String>,
-    private val peer: Map<String, String>
+    private val peer: Map<String, String>,
+    val providerName: String?
 ) {
     val awg = iface.keys.any { it in extras }
     val host = peer.getValue("endpoint").substringBeforeLast(':').removeSurrounding("[", "]")
+    val tunnelIp get() = listOfIps(iface.getValue("address")).first { ':' !in it }.substringBefore('/')
     val identity get() = peer.getValue("publickey")
     private val port = peer.getValue("endpoint").substringAfterLast(':')
     private fun listOfIps(value: String) = value.split(',').map { it.trim() }
@@ -150,6 +153,12 @@ class Profile private constructor(
     }
 
     companion object {
+        private val labelPattern = Regex("""(?i)^#\s*(?:profile[ _-]?)?(?:name|title|remarks?)\s*[:=]\s*(.+)$""")
+        fun safeName(value: String?): String? = value?.trim()?.takeIf { name ->
+            name.length in 1..160 && name.none { it.isISOControl() || it in '\u202A'..'\u202E' } &&
+                "://" !in name && !Regex("""(?i)(private|preshared)key|[a-z0-9+/]{43}=""").containsMatchIn(name)
+        }
+
         private val extras = "Jc Jmin Jmax S1 S2 S3 S4 H1 H2 H3 H4 I1 I2 I3 I4 I5".split(' ').associateBy { it.lowercase() }
         private val remoteFields = "PublicKey PresharedKey AllowedIPs Endpoint PersistentKeepalive".split(' ').associateBy { it.lowercase() }
         private val names = "Address DNS PrivateKey ListenPort MTU IncludedApplications ExcludedApplications".split(' ')
@@ -185,15 +194,34 @@ class Profile private constructor(
                 .filter { it.isNotEmpty() && it != "---" }.joinToString("\n")
             val decoded = if ('[' !in text) {
                 Base64.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(text.replace("\n", "")).decodeToString(throwOnInvalidSequence = true)
-            } else text
-            val clean = decoded.lineSequence().map { it.substringBefore('#').trim() }
-                .filter { it.isNotEmpty() && it != "---" }.joinToString("\n")
+            } else raw
+            val labels = mutableListOf<String?>()
+            var pending: String? = null
+            var inInterface = false
+            val clean = decoded.removePrefix("\uFEFF").lineSequence().map { line ->
+                val field = line.substringBefore('#').trim()
+                val name = labelPattern.matchEntire(line.trim())?.groupValues?.get(1)?.let(::safeName)
+                when {
+                    field.equals("[Interface]", true) -> {
+                        require(labels.size < 64)
+                        labels.add(pending)
+                        pending = null
+                        inInterface = true
+                    }
+                    field.equals("[Peer]", true) -> inInterface = false
+                    name != null && inInterface -> labels[labels.lastIndex] = name
+                    name != null -> pending = name
+                }
+                field
+            }.filter { it.isNotEmpty() && it != "---" }.joinToString("\n")
             val indices = header.findAll(clean).take(65).map { it.range.first }.toList()
             require(indices.size in 1..64 && indices.first() == 0)
-            return (indices + clean.length).zipWithNext { a, b -> parse(clean.substring(a, b).trim()) }
+            return (indices + clean.length).zipWithNext().mapIndexed { i, (a, b) ->
+                parse(clean.substring(a, b).trim(), labels[i])
+            }
         }
 
-        private fun parse(text: String): Profile {
+        private fun parse(text: String, providerName: String?): Profile {
             require(text.length <= 32768)
             val iface = linkedMapOf<String, String>()
             val peer = linkedMapOf<String, String>()
@@ -232,7 +260,7 @@ class Profile private constructor(
             require(peer.getValue("endpoint").substringAfterLast(':').toInt() in 1..65535)
             dnsServers(iface["dns"].orEmpty())
             iface["mtu"]?.let { require(it.toInt() in 1280..9000) }
-            val profile = Profile(iface, peer)
+            val profile = Profile(iface, peer, providerName)
             val stream = profile.render().byteInputStream()
             if (profile.awg) AmneziaConfig.parse(stream) else WireConfig.parse(stream)
             return profile

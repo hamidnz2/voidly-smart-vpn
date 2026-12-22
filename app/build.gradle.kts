@@ -30,7 +30,13 @@ android {
             isUniversalApk = true
         }
     }
-    buildFeatures { compose = true; aidl = true }
+    buildFeatures { compose = true; aidl = true; buildConfig = true }
+    if (providers.gradleProperty("preview").isPresent) {
+        buildTypes.getByName("debug") { applicationIdSuffix = ".preview" }
+    }
+    providers.gradleProperty("cityAssets").orNull?.let { dir ->
+        sourceSets.getByName("debug").assets.srcDir(file(dir))
+    }
     bundle.language.enableSplit = false
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     compileOptions {

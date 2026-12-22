@@ -92,6 +92,15 @@ class RenewalTest {
         assertTrue(dao.observe().first().isEmpty())
     }
 
+    @Test fun providerNameWinsAndSurvivesRenewal() = test {
+        val original = "🇩🇪 Frankfurt | 1"
+        generator = { IssuedProfile(it, Profile.batch(profile()).single(), now + 60_000, original) }
+        val row = issueVoidly(region, "Frankfurt")
+        assertEquals(original, row.label)
+        generator = { IssuedProfile(it, Profile.batch(profile()).single(), now + 604_800_000) }
+        assertEquals(original, renewVoidly(row)?.label)
+    }
+
     @Test fun manualReissueAlsoReplaces() = test {
         val old = issueVoidly(region)
         generator = { IssuedProfile(it,Profile.batch(profile()).single(),now+604801000) }

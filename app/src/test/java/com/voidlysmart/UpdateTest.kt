@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.json.*
 
 class UpdateTest {
+    @Test fun dailyCheckHandlesFirstLaunchAndClockChanges() {
+        assertTrue(updateDue(100, 0))
+        assertTrue(updateDue(100, 500))
+        assertFalse(updateDue(86_400_099, 100))
+        assertTrue(updateDue(86_400_100, 100))
+    }
+
     @Test fun validatesFallbackRedirect() {
         val base = "https://github.com/hamidnz2/voidly-smart-vpn/releases/tag/v"
         assertEquals("0.6.4", Updates.releaseTag(base + "0.6.4"))
@@ -33,6 +40,13 @@ class UpdateTest {
         assertNull(Updates.select(raw,"0.10.0",abis))
         assertNull(Updates.select(raw,"1.0.0",abis))
     }
+    @Test fun cachedAssetIsRevalidatedForCurrentInstall() {
+        val abis = listOf("arm64-v8a")
+        val item = requireNotNull(Updates.select(release(abis.single()).toString(), "0.6.5", abis))
+        assertEquals(item, Updates.select(item.releaseJson(), "0.6.5", abis))
+        assertNull(Updates.select(item.releaseJson(), "0.10.0", abis))
+    }
+
     @Test fun rejectsBadReleases() {
         fun rejected(obj: JSONObject) = check(runCatching {
             Updates.select(obj.toString(),"0.6.3",listOf("arm64-v8a"))

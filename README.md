@@ -4,6 +4,14 @@
 
 An independent Android client by **hamidnz2** for WireGuard and AmneziaWG. Manage subscriptions, view server countries offline, choose which apps use the VPN and inspect handshake events in English or Persian. This project has no official affiliation with Voidly or Amnezia.
 
+## Android preview
+
+- Tap **Connect** with an empty library to request Voidly profiles. The first valid profile starts the Android permission flow while the remaining profiles download. Cancel the batch to stop fetching additional regions. **Servers** has manual downloads and search. New installations default to AmneziaWG. Existing engine preferences are preserved.
+- Home shows the assigned tunnel IPv4. A separate HTTPS check through the active VPN asks Cloudflare for the public exit IPv4. If that check is unavailable the public IP stays blank. Opening Traceroute while disconnected or connecting can also contact Cloudflare to estimate the starting location. The pre-connection address itself is not saved.
+- **Traceroute** offers Local for the selected endpoint while disconnected, Through VPN for 1.1.1.1 with optional 15-second live repeats, and GeoTrace. Android uses network-bound UDP probes with ICMP replies, so hops can differ from Windows. An explicit confirmation sends a new public Globalping measurement. A blank target uses the current VPN exit IPv4. Enter a #ID to replay an existing measurement.
+- Hop mapping uses local country tables. In Settings you can import the December 2026 Windows GeoIPv4.bin index for approximate cities. [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) data by DB-IP.com, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), adapted to an IPv4 binary index with rounded coordinates. The app checks its size and SHA-256 before use.
+- **Settings → About** includes optional daily update checks and email feedback. The mail app opens a draft without profiles or logs. Downloads and installations are manual.
+
 ## [Version 0.6.5](https://github.com/hamidnz2/voidly-smart-vpn/releases/tag/v0.6.5)
 
 - Returning from Settings keeps the last successful tunnel latency visible. **Last** identifies an older reading after a timeout. **No reply** means no probe has succeeded on this connection.
@@ -31,7 +39,7 @@ All packages have the same application ID, release certificate and features. Min
 
 ## In-app updates
 
-Open **Settings → About → Check for updates**. Checking contacts GitHub only when requested. If the Releases API is unreachable or rate limited, the checker tries the public release page over the same route. After a VPN network error you can explicitly retry this check and download outside the tunnel. This exposes your network IP to GitHub. Android lockdown may block that retry. A newer stable version offers the first matching CPU build or the Android 7+ universal APK. Tap Download to fetch it. The app checks the GitHub SHA-256 digest, application ID, Android compatibility, version code and pinned signing certificate before handing the file to the Android installer. On Android 8+, allow installation from Voidly Smart if prompted and tap Install again. Installing interrupts the VPN. Reconnect afterwards. If GitHub is unreachable, use a working connection or the direct downloads above.
+Open **Settings → About → Check for updates**. The preview also checks GitHub when opened, once a day after a successful check, unless you turn this off. If the Releases API is unreachable or rate limited, the checker tries the public release page over the same route. After a VPN network error you can explicitly retry this check and download outside the tunnel. This exposes your network IP to GitHub. Android lockdown may block that retry. A newer stable version offers the first matching CPU build or the Android 7+ universal APK. Tap Download to fetch it. The app checks the GitHub SHA-256 digest, application ID, Android compatibility, version code and pinned signing certificate before handing the file to the Android installer. On Android 8+, allow installation from Voidly Smart if prompted and tap Install again. Installing interrupts the VPN. Reconnect afterwards. If GitHub is unreachable, use a working connection or the direct downloads above.
 
 ## First connection
 
@@ -50,7 +58,7 @@ Version 0.6.2 records the exact expiry and region returned by the service. When 
 - Server groups follow subscription IDs. Use the pencil to name a group. Multi-select removes marked profiles and deletes a feed when its last entry is removed. Refresh can restore removed entries from an existing feed. Single removal of a subscribed server removes the entire subscription after confirmation.
 - After the handshake, the connected profile shows TCP connection time to a VPN DNS resolver on port 53. It refreshes every 30 seconds and retries after 10 seconds on failure. If a later probe times out, the last successful reading is marked “Last” until another reply arrives. Reconnecting clears the reading. Some resolvers block these probes. If split routing excludes this app, the probe does not use the physical network.
 - Settings lets you cycle system, light and dark appearance, choose the engine from a dropdown and toggle live connection details in the Android foreground notification.
-- Measure host latency while disconnected. A missing probe response is inconclusive. The fastest choice uses available measurements. Failover can switch providers. Recovery attempts are bounded. Auto-refresh schedules subscriptions every six hours through WorkManager.
+- Measure host latency while disconnected. A missing probe response is inconclusive. The fastest choice uses available measurements. Failover can switch providers. In this preview, auto reconnect keeps trying after transport failures with a delay capped at 60 seconds. Disconnect or revoke the VPN permission to stop it. Auto-refresh schedules subscriptions every six hours through WorkManager.
 - **Separate apps** supports Disabled (all apps), Include (only selected apps) and Exclude (all except selected apps). Changes apply on reconnect. An empty Include selection is rejected. Imported application lists are stripped. Configure DNS with comma-separated IP addresses. IPv6 requires compatible addresses and routes.
 - **Kill Switch** opens Android VPN settings. After connecting once, select the gear next to Voidly Smart and enable both Always-on VPN and Block connections without VPN. Excluded apps may lose internet access. Check behavior after reboot, network changes and tunnel failure before depending on it. [Android VPN guide](https://developer.android.com/develop/connectivity/vpn)
 
@@ -65,6 +73,12 @@ Android Keystore protects AES-GCM keys for profiles and subscription URLs. Room 
 - Location estimates use bundled IPv4 and IPv6 server-country tables from [sapics/ip-location-db](https://github.com/sapics/ip-location-db) under [PDDL](https://opendatacommons.org/licenses/pddl/1-0/). The endpoint country can differ from the exit. Hostname and label hints are approximate. Rebuild with `python tools/country_index.py server-country-ipv4.csv server-country-ipv6.csv`.
 
 ## فارسی
+
+در نسخهٔ آزمایشی، اگر کانفیگی ندارید دکمهٔ اتصال در خانه دریافت خودکار از Voidly را شروع می‌کند. پس از دریافت اولین کانفیگ، مجوز اندروید را تأیید کنید. دریافت بقیه را می‌توانید متوقف کنید. دریافت دستی و جست‌وجو در بخش سرورهاست.
+
+آی‌پی داخلی تونل و آی‌پی عمومی خروجی جدا نمایش داده می‌شوند. برنامه برای تخمین مبدأ پیش از اتصال و برای تشخیص خروجی داخل تونل از Cloudflare استفاده می‌کند. بررسی روزانهٔ نسخه را از تنظیمات خاموش کنید. برای ارسال بازخورد همان‌جا برنامهٔ ایمیل را باز کنید. هیچ کانفیگ یا گزارشی به ایمیل پیوست نمی‌شود.
+
+در رهگیری، «محلی» هنگام قطع اتصال به سرور انتخابی می‌رود. «از تونل» هنگام اتصال به 1.1.1.1 می‌رود و حالت زنده هر ۱۵ ثانیه تکرار می‌شود. در GeoTrace مقصد خالی یعنی آی‌پی خروجی تونل و شناسه با # برای بازخوانی است. درخواست تازه پس از تأیید شما در Globalping عمومی می‌شود.
 
 **توسعه‌دهنده — hamidnz2** · [انتشار ۰٫۶٫۵](https://github.com/hamidnz2/voidly-smart-vpn/releases/tag/v0.6.5) · [دانلود عمومی اندروید ۷ به بالا](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-universal-android7plus.apk) · [دانلود ARM64](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-arm64-v8a.apk)
 
@@ -92,7 +106,7 @@ Android Keystore protects AES-GCM keys for profiles and subscription URLs. Room 
 
 ## Build and release
 
-Use JDK 21, Android SDK 36, Build Tools 35.0.0 and the checked-in Gradle wrapper. Open the repository root in Android Studio. On Windows replace `./gradlew` with `.\gradlew.bat`.
+Use JDK 21, Android SDK 36, Build Tools 35.0.0, NDK 27.2.12479018, CMake 3.22.1 and the checked-in Gradle wrapper. For a separate install use `./gradlew assembleDebug -Ppreview`. It has its own app data and shows the official release page for updates. To include offline cities in a debug build, pass `-PcityAssets=/path/to/directory` pointing to a dedicated folder containing only GeoIPv4.bin and GeoIP-LICENSE.txt. Open the repository root in Android Studio. On Windows replace `./gradlew` with `.\gradlew.bat`.
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest

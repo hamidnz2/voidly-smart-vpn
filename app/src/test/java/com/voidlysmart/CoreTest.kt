@@ -23,6 +23,20 @@ internal fun profile(publicKey: String = randomKey(), extra: String = "") = """
 """.trimIndent()
 
 class CoreTest {
+    @Test fun providerLabelsAndTunnelAddressSurviveImport() {
+        val raw = "# Name: 🇳🇱 Amsterdam | ۱\n" + profile() + "\n---\n" +
+            profile(extra = "# Profile Name = فرانکفورت • DE-2")
+        val encoded = Base64.getEncoder().encodeToString(raw.toByteArray())
+        for (text in listOf(raw, encoded)) {
+            val rows = Profile.batch(text)
+            assertEquals(listOf("🇳🇱 Amsterdam | ۱", "فرانکفورت • DE-2"), rows.map { it.providerName })
+            assertEquals("10.1.1.3", rows.first().tunnelIp)
+            assertFalse(rows.first().render().contains("Amsterdam"))
+        }
+        assertNull(Profile.safeName("https://example.test/secret"))
+        assertNull(Profile.safeName(randomKey()))
+    }
+
     @Test fun androidSevenExportMatchesProvider() {
         val pass = "test-عبارت-123".toCharArray()
         val salt = ByteArray(16) { it.toByte() }
@@ -116,7 +130,8 @@ class CoreTest {
     }
 
     @Test fun engineSelectionAndReport() {
-        val ordinary = Profile.batch(profile()).single()
+        // A valid Base64 key can contain "Jc" even for ordinary WireGuard.
+        val ordinary = Profile.batch(profile(publicKey = "Jc" + randomKey().drop(2))).single()
         val native = Profile.batch(profile(extra = "Jc = 2\nJmin = 48\nJmax = 64")).single()
         val auto = Settings(awg = true)
         val forced = Settings(engine = EngineMode.AmneziaWG)
@@ -127,7 +142,7 @@ class CoreTest {
         val compatible = ordinary.render(forced)
         assertTrue(compatible.contains("H4 = 4"))
         assertEquals(2, AwgConfig.parse(compatible.byteInputStream()).getInterface().junkPacketCount.get())
-        assertFalse(ordinary.render().contains("Jc"))
+        assertFalse(ordinary.render().lineSequence().any { it.startsWith("Jc = ") })
         assertEquals("1 Connecting WG", listOf(Event(1, Phase.Connecting, null, Stage.WG)).report())
     }
 

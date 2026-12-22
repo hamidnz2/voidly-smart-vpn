@@ -18,7 +18,9 @@ fun fetchHttps(url: String): String {
     } finally { connection.disconnect() }
 }
 
-data class Observation(val cities: List<String>, val expiresAt: Long, val ids: List<String> = emptyList())
+data class Observation(val cities: List<String>, val expiresAt: Long, val ids: List<String> = emptyList()) {
+    fun cityFor(id: String) = cities.getOrNull(ids.indexOf(id))
+}
 fun availability(raw: String, now: Long): Observation {
     val obj = JSONObject(raw)
     require(obj.getString("schema") == "voidly-vpn-availability/v1" &&

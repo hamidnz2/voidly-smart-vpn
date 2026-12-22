@@ -2,6 +2,9 @@ package com.voidlysmart
 
 import android.content.Context
 import java.util.Locale
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
 
 /**
  * Offline hop geolocation for the globe.
@@ -26,6 +29,53 @@ internal fun parseCentroids(text: String): Map<String, Pair<Double, Double>> =
     }.toMap()
 
 internal object TraceGeo {
+    // Optional December 2026 Windows index. Verify the entire file before mapping it.
+    private const val CITY_SIZE = 50_062_058L
+    private const val CITY_SHA = "fe0da630f6d24e89da268e543d429bc981892aeb263cd69e7d554e181f424271"
+    private const val NAME = "GeoIPv4.bin"
+    @Volatile private var cities: TraceGeoIndex? = null
+    val enabled get() = cities != null
+
+    internal fun verifyIndex(input: InputStream, output: java.io.OutputStream? = null) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(65536)
+        var total = 0L
+        while (true) {
+            val count = input.read(buf)
+            if (count < 0) break
+            total += count
+            require(total <= CITY_SIZE)
+            digest.update(buf, 0, count)
+            output?.write(buf, 0, count)
+        }
+        require(total == CITY_SIZE && digest.digest().joinToString("") { "%02x".format(it) } == CITY_SHA)
+    }
+
+    @Synchronized fun install(context: Context, input: InputStream) {
+        val temp = File.createTempFile("cities", ".tmp", context.filesDir)
+        try {
+            temp.outputStream().use { verifyIndex(input, it) }
+            val index = TraceGeoIndex.map(temp)
+            check(temp.renameTo(File(context.filesDir, NAME)))
+            cities = index
+        } finally { temp.delete() }
+    }
+
+    @Synchronized private fun loadCities(context: Context) {
+        val file = File(context.filesDir, NAME)
+        if (cities != null) return
+        if (!file.isFile) {
+            try {
+                context.assets.open(NAME).use { install(context, it) }
+            } catch (_: Exception) { /* Default builds use country tables until an import. */ }
+            return
+        }
+        try {
+            file.inputStream().use { verifyIndex(it) }
+            cities = TraceGeoIndex.map(file)
+        } catch (_: Exception) { /* Country lookup still works without this optional file. */ }
+    }
+
     @Volatile
     private var centroids: Map<String, Pair<Double, Double>>? = null
 
@@ -41,12 +91,14 @@ internal object TraceGeo {
     fun warmUp(context: Context) {
         centroids(context)
         Countries.warmUp(context)
+        loadCities(context)
     }
 
     fun locate(context: Context, address: String): TraceLocation? {
         // Anycast (1.1.1.1 etc.): country GeoIP points at a registration
         // centroid (e.g. Australia), not the answering node. Unknown.
         if (isAnycastAddress(address)) return null
+        cities?.find(address)?.let { return it }
         val code = Countries.lookup(context, address, "") ?: return null
         return locateCountry(context, code)
     }
@@ -57,6 +109,7 @@ internal object TraceGeo {
         val name = Locale.Builder().setRegion(code).build()
             .getDisplayCountry(Locale.ENGLISH)
             .ifBlank { code }
-        return TraceLocation(city = name, latitude = lat, longitude = lon)
+        return TraceLocation(city = name, latitude = lat, longitude = lon,
+            granularity = TraceLocationGranularity.COUNTRY)
     }
 }

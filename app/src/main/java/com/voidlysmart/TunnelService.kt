@@ -13,6 +13,7 @@ class TunnelService : VpnService() {
     private val repo get() = app.repository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var running: Job? = null
+    private var restartPolicy = START_NOT_STICKY
     private var lastShow = true
     private var latestId = 0
     @Volatile private var stopping = false
@@ -75,7 +76,7 @@ class TunnelService : VpnService() {
             } else stopSelf(startId)
             return START_NOT_STICKY
         }
-        if (running?.isCompleted == false) return START_NOT_STICKY
+        if (running?.isCompleted == false) return if (stopping) START_NOT_STICKY else restartPolicy
         resetTraceLifecycle()
         Session.clearFault()
         val saved = app.settings.value
@@ -88,6 +89,7 @@ class TunnelService : VpnService() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        restartPolicy = if (settings.reconnect) START_STICKY else START_NOT_STICKY
         Session.publish(Status(Phase.Connecting, settings.selected))
         running = scope.launch {
             var failure: Problem? = null
@@ -107,7 +109,7 @@ class TunnelService : VpnService() {
                 stopSelf(latestId)
             }
         }
-        return START_NOT_STICKY
+        return restartPolicy
     }
 
     override fun onDestroy() {
@@ -179,6 +181,9 @@ class TunnelService : VpnService() {
         val recovery = Recovery(settings)
         val first = repo.dao.get(settings.selected) ?: return Problem.NoServer
         if (first.awg && !settings.allowsAwg) return Problem.DisabledAwg
+        // The foreground notification is already active. A disconnect cancels startup too.
+        if (isTraceServiceActive()) TraceOrigin.capture(applicationContext)
+        currentCoroutineContext().ensureActive()
         var last = Problem.Network
         var attempted = false
         while (true) {
@@ -228,6 +233,9 @@ class TunnelService : VpnService() {
             if (useAwg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
+        var exitCheck: Deferred<String?>? = null
+        var exitIp: String? = null
+        var nextExitCheck = 0L
         var pending: Deferred<Long?>? = null
         var probe: TunnelProbe? = null
         var nextProbe = 0L
@@ -259,6 +267,16 @@ class TunnelService : VpnService() {
                             app.change { it.copy(selected = row.id) }
                             verified = true
                         }
+                        if (exitCheck?.isCompleted == true) {
+                            exitIp = exitCheck.await()
+                            nextExitCheck = elapsed + if (exitIp == null) 30_000 else 300_000
+                            exitCheck = null
+                        }
+                        if (exitCheck == null && elapsed >= nextExitCheck) {
+                            exitCheck = CoroutineScope(currentCoroutineContext()).async {
+                                getSystemService(android.net.ConnectivityManager::class.java).vpnExitIp()
+                            }
+                        }
                         if (pending?.isCompleted == true) {
                             probe = probe.recordProbe(pending.await())
                             pending = null
@@ -271,6 +289,7 @@ class TunnelService : VpnService() {
                         }
                         publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000,
                             speed = meter.sample(stats, elapsed), probe = probe,
+                            tunnelIp = profile.tunnelIp, exitIp = exitIp,
                             tunnelEngine = if (useAwg) TraceTunnelEngine.AMNEZIAWG else TraceTunnelEngine.WIREGUARD))
                         delay(1000)
                     }
@@ -279,6 +298,7 @@ class TunnelService : VpnService() {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
         finally {
+            exitCheck?.cancel()
             pending?.cancel()
             markTearingDown()
             try { engine.close() } catch (_: Exception) { markStopFailed(); return Problem.Stop }

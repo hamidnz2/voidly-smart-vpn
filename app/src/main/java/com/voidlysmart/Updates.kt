@@ -26,7 +26,16 @@ import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
+internal fun updateDue(now: Long, lastCheck: Long) =
+    lastCheck <= 0L || now < lastCheck || now - lastCheck >= 86_400_000L
+
 internal data class ReleaseAsset(val version: String, val name: String, val size: Long, val sha: String)
+
+// Reuse the same version, ABI, size and digest validation after a process restart.
+internal fun ReleaseAsset.releaseJson(): String = JSONObject()
+    .put("tag_name", "v$version").put("draft", false).put("prerelease", false)
+    .put("assets", org.json.JSONArray().put(JSONObject()
+        .put("name", name).put("size", size).put("digest", "sha256:$sha"))).toString()
 
 internal object Updates {
     private const val cert = "3324cd4ad7550aa3e4c3e7dbdf0c59a1f03d11064cb8ceca46fcbfc13d2230bf"
@@ -212,7 +221,8 @@ internal object Updates {
 internal fun UpdateButton(app: SmartApp, version: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var asset by remember { mutableStateOf<ReleaseAsset?>(null) }
+    val automatic by app.availableUpdate.collectAsState()
+    var asset by remember(automatic) { mutableStateOf(automatic) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var message by remember { mutableIntStateOf(0) }
@@ -220,6 +230,19 @@ internal fun UpdateButton(app: SmartApp, version: String) {
     var direct by remember { mutableStateOf(false) }
     var retry by remember { mutableStateOf(false) }
     val item = asset
+    if (item != null && app.packageName.endsWith(".preview")) {
+        Hint(tr(R.string.preview_update, item.version))
+        OutlinedButton(onClick = {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/hamidnz2/voidly-smart-vpn/releases/latest"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: ActivityNotFoundException) {
+                android.widget.Toast.makeText(app, R.string.update_error, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.view_release)) }
+        return
+    }
     if (item != null) Hint(tr(R.string.update_note))
     if (message != 0) Hint(tr(message))
     if (busy && item != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -243,7 +266,7 @@ internal fun UpdateButton(app: SmartApp, version: String) {
                         context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                             Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     } else {
-                        val uri = FileProvider.getUriForFile(app,"com.voidlysmart.update",file)
+                        val uri = FileProvider.getUriForFile(app,app.packageName + ".update",file)
                         context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
                     }

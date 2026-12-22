@@ -70,13 +70,24 @@ fun SmartScreen(activity: MainActivity, prefs: Settings) {
     }
 }
 
+internal enum class PowerAction { Toggle, GetProfiles, Choose, Wait }
+
+internal fun powerAction(rows: List<Server>?, selected: Server?, status: Status) = when {
+    status.busy || selected != null -> PowerAction.Toggle
+    rows == null -> PowerAction.Wait
+    rows.isEmpty() -> PowerAction.GetProfiles
+    else -> PowerAction.Choose
+}
+
 @Composable
 private fun Dashboard(activity: MainActivity, prefs: Settings) {
     val app = activity.app
     val ops = activity.ops
     val repo = app.repository
-    val rows by remember { repo.dao.observe() }.collectAsStateWithLifecycle(emptyList())
+    val loaded by remember { repo.dao.observe() }.collectAsStateWithLifecycle(null)
+    val rows = loaded.orEmpty()
     val status by Session.current.collectAsStateWithLifecycle()
+    val update by app.availableUpdate.collectAsStateWithLifecycle()
     val working by ops.working.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -102,7 +113,11 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
                     Text(tr(if (page == Page.Home) R.string.app_name else page.title),
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (page == Page.Home) update?.let { item ->
+                        TextButton({ page = Page.Settings }) { Text(tr(R.string.update_available, item.version)) }
+                    }
                 }
                 if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -121,10 +136,14 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
         Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
                 when (page) {
-                    Page.Home -> Home(activity, selected, status, !working || status.busy,
-                        { if (selected == null && !status.busy) page = if (rows.isEmpty()) Page.Add else Page.Servers
-                            else activity.toggle() },
-                        { page = if (rows.isEmpty()) Page.Add else Page.Servers })
+                    Page.Home -> Home(activity, selected, status, (loaded != null && !working) || status.busy,
+                        { when (powerAction(loaded, selected, status)) {
+                            PowerAction.Toggle -> activity.toggle()
+                            PowerAction.GetProfiles -> ops.downloadAll(app, connectOnFirst = true)
+                            PowerAction.Choose -> page = Page.Servers
+                            PowerAction.Wait -> Unit
+                        } },
+                        { page = Page.Servers })
                     Page.Servers -> Servers(activity, rows, selected?.id, !status.busy && !working,
                         { page = Page.Add }, { page = Page.Home })
                     Page.Trace -> TraceScreen(
@@ -133,7 +152,7 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
                         }
                     )
                     Page.Log -> Events()
-                    Page.Settings -> Preferences(app, prefs) { page = Page.Apps }
+                    Page.Settings -> Preferences(app, prefs, activity::importCities) { page = Page.Apps }
                     Page.Apps -> Apps(app, prefs)
                     Page.Add -> Imports(activity, !working && !status.busy)
                 }
@@ -173,7 +192,8 @@ fun latency(row: Server, state: Status = Session.current.collectAsStateWithLifec
 @Composable
 private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: Boolean, toggle: () -> Unit, choose: () -> Unit) {
     val context = LocalContext.current
-    val progress by activity.ops.batch.collectAsStateWithLifecycle()
+    val batch by activity.ops.batch.collectAsStateWithLifecycle()
+    val progress = batch?.takeIf { it.running }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("homeBody")) {
         val wide = maxWidth > maxHeight * 1.25f
         val compact = wide || maxHeight < 560.dp || progress != null
@@ -202,9 +222,9 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
             Surface(onClick = choose, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(row?.let { location(it) } ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        Text(row?.label ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium)
-                        if (row != null) Hint(row.label)
+                        if (row != null && row.voidlyRegion == null) Hint(location(row))
                     }
                     if (row != null) {
                         Column(horizontalAlignment = Alignment.End) {
@@ -242,7 +262,11 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
                     }
                 }
             }
-            DownloadAll(activity, enabled && !state.busy, inline = true)
+            if (state.phase == Phase.Connected) {
+                state.tunnelIp?.let { Hint(tr(R.string.tunnel_ip, "\u2066$it\u2069")) }
+                state.exitIp?.let { Hint(tr(R.string.exit_ip, "\u2066$it\u2069")) }
+            }
+            if (progress != null) DownloadAll(activity, false, inline = true)
         }
         FitHome {
             val arrangement = Arrangement.spacedBy(gap)

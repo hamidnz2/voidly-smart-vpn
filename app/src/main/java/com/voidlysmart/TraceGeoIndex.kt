@@ -4,23 +4,38 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Reader for the Windows GeoIPv4.bin format. Locations are estimates. */
-class TraceGeoIndex(private val bytes: ByteArray) {
-    private val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+class TraceGeoIndex private constructor(private val data: ByteBuffer) {
+    constructor(bytes: ByteArray) : this(ByteBuffer.wrap(bytes))
     private val boundary: Int
-    private val positions: List<Int>
+    private val positions: IntArray
+
     init {
-        require(bytes.size >= 16)
-        boundary = data.getInt(bytes.size - 4)
-        require(boundary > 0 && boundary % 12 == 0 && boundary < bytes.size - 4)
-        val offsets = mutableListOf(boundary)
+        data.order(ByteOrder.LITTLE_ENDIAN)
+        val end = data.limit() - 4
+        require(end >= 12)
+        boundary = data.getInt(end)
+        require(boundary > 0 && boundary % 12 == 0 && boundary < end)
+        var count = 1
         var p = boundary
-        while (p < bytes.size - 4) {
-            require(p <= bytes.size - 9)
-            offsets.add(p)
-            p += 5 + (bytes[p + 4].toInt() and 255)
+        while (p < end) {
+            require(p <= end - 5)
+            count++
+            p += 5 + (data.get(p + 4).toInt() and 255)
         }
-        require(p == bytes.size - 4)
-        positions = offsets
+        require(p == end)
+        positions = IntArray(count)
+        p = boundary
+        positions[0] = p
+        for (i in 1 until count) {
+            positions[i] = p
+            p += 5 + (data.get(p + 4).toInt() and 255)
+        }
+    }
+
+    companion object {
+        internal fun map(file: java.io.File) = file.inputStream().channel.use { channel ->
+            TraceGeoIndex(channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, channel.size()))
+        }
     }
 
     fun find(address: String): TraceLocation? {
@@ -41,7 +56,9 @@ class TraceGeoIndex(private val bytes: ByteArray) {
                     val lat = data.getShort(p) / 100.0
                     val lon = data.getShort(p + 2) / 100.0
                     if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
-                    val city = String(bytes, p + 5, bytes[p + 4].toInt() and 255, Charsets.UTF_8)
+                    val name = ByteArray(data.get(p + 4).toInt() and 255)
+                    data.duplicate().apply { position(p + 5); get(name) }
+                    val city = name.decodeToString()
                     return TraceLocation(
                         city,
                         lat,

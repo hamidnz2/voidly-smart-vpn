@@ -38,6 +38,8 @@ internal fun encodeHistory(entries: List<TraceHistoryEntry>): String {
                 h.rttMillis?.let { put("r", it) }
                 h.location?.let {
                     put("c", it.city); put("la", it.latitude); put("lo", it.longitude)
+                    put("precision", it.granularity.name)
+                    put("quality", it.quality.name)
                 }
             })
         }
@@ -50,6 +52,9 @@ internal fun encodeHistory(entries: List<TraceHistoryEntry>): String {
             put("mode", e.measurement.mode.name)
             put("target", e.measurement.target)
             put("status", e.measurement.status.name)
+            e.measurement.remoteMeasurementId?.let { put("remoteId", it) }
+            e.measurement.remoteOrigin?.let { put("remoteCity", it) }
+            e.measurement.remoteOriginAsn?.let { put("asn", it) }
             e.measurement.error?.let { put("error", it.name) }
             put("hops", hops)
         })
@@ -71,7 +76,11 @@ internal fun decodeHistory(text: String?): List<TraceHistoryEntry> {
                     address = h.optString("a").ifBlank { null },
                     rttMillis = if (h.has("r")) h.optDouble("r") else null,
                     location = if (h.has("la") && h.has("lo")) TraceLocation(
-                        h.optString("c"), h.optDouble("la"), h.optDouble("lo")
+                        h.optString("c"), h.optDouble("la"), h.optDouble("lo"),
+                        TraceLocationQuality.entries.find { it.name == h.optString("quality") }
+                            ?: TraceLocationQuality.APPROXIMATE,
+                        TraceLocationGranularity.entries.find { it.name == h.optString("precision") }
+                            ?: TraceLocationGranularity.UNKNOWN
                     ) else null
                 )
             }
@@ -86,6 +95,9 @@ internal fun decodeHistory(text: String?): List<TraceHistoryEntry> {
                         TraceMode.valueOf(o.optString("mode"))
                     }.getOrDefault(TraceMode.DIRECT),
                     target = o.optString("target"),
+                    remoteMeasurementId = o.optString("remoteId").ifBlank { null },
+                    remoteOrigin = o.optString("remoteCity").ifBlank { null },
+                    remoteOriginAsn = o.optInt("asn").takeIf { it > 0 },
                     hops = hops,
                     status = runCatching {
                         TraceStatus.valueOf(o.optString("status"))

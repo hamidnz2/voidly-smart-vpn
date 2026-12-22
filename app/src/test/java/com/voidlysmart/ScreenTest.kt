@@ -13,10 +13,45 @@ import org.robolectric.annotation.Config
 class ScreenTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    private fun waitForLookup(ops: Operations) {
+        ui.waitUntil(5000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            !ops.working.value
+        }
+    }
+
+    private fun availableRegion(city: String) = """
+        {"schema":"voidly-vpn-availability/v1","scope":"node-control-health",
+         "observed_at":"${java.time.Instant.now()}","fresh_for_seconds":15,
+         "regions":[{"id":"test","city":"$city","status":"available"}]}
+    """.trimIndent()
+
+    @Test fun regionLookupCanRetryAfterFailure() {
+        val ops = ui.activity.ops
+        ui.runOnIdle { ops.regions { throw java.io.IOException() } }
+        waitForLookup(ops)
+        ui.runOnIdle { ops.regions { availableRegion("Retry") } }
+        waitForLookup(ops)
+        check(ops.regions.value?.cities == listOf("Retry"))
+    }
+
+    @Test fun regionLookupCanRefreshAsSoonAsResultsExpire() {
+        val ops = ui.activity.ops
+        ui.runOnIdle { ops.regions { availableRegion("First") } }
+        waitForLookup(ops)
+        check(ops.regions.value?.cities == listOf("First"))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(16, java.util.concurrent.TimeUnit.SECONDS)
+        check(ops.regions.value == null)
+        ui.runOnIdle { ops.regions { availableRegion("Second") } }
+        waitForLookup(ops)
+        check(ops.regions.value?.cities == listOf("Second"))
+    }
+
     private fun checkFit() {
         ui.onAllNodes(hasScrollAction()).assertCountEquals(0)
         val frame = ui.onNodeWithTag("homeBody").fetchSemanticsNode().boundsInRoot
-        for (text in listOf("Disconnected", "Add servers", "↓ Download", "↑ Upload", "00:00:00", "Get all Voidly profiles")) {
+        for (text in listOf("Disconnected", "Add servers", "↓ Download", "↑ Upload", "00:00:00")) {
             val node = ui.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
             val rect = node.boundsInRoot
             check(rect.top >= frame.top - 1 && rect.bottom <= frame.bottom + 1)
@@ -28,7 +63,7 @@ class ScreenTest {
         checkFit()
         ui.runOnIdle { ui.activity.ops.batch.value = BatchState(4, 15, 2, 2, false, R.string.issue_login) }
         checkFit()
-        ui.onNodeWithText("Continue").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Get all Voidly profiles").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "en-rUS-w740dp-h360dp-land")
@@ -48,7 +83,7 @@ class ScreenTest {
     }
 
     @Test fun directDownloadAboutAndOfflineLookup() {
-        ui.onNodeWithText("Get all Voidly profiles").assertExists()
+        ui.onNodeWithText("Get all Voidly profiles").assertDoesNotExist()
         ui.onNodeWithText("Settings").performClick()
         ui.onNodeWithText("About").performScrollTo().assertIsDisplayed()
         val context = ui.activity
@@ -98,7 +133,8 @@ class ScreenTest {
         ui.runOnIdle { check(ui.activity.app.settings.value.mode == Split.Disabled) }
         ui.onNodeWithText("Servers").performClick()
         ui.onNodeWithText("Add servers").performClick()
-        ui.onNodeWithText("Choose files").assertExists()
+        ui.onNodeWithText("Get all Voidly profiles").assertIsDisplayed()
+        ui.onNodeWithText("Choose files").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun persianLogWithEvents() {
@@ -114,9 +150,23 @@ class ScreenTest {
 
     @Test fun chooseEngineFromOneRow() {
         ui.onNodeWithText("Settings").performClick()
-        ui.onNodeWithText("Auto").performScrollTo().performClick()
-        ui.onNodeWithText("AmneziaWG").performClick()
-        ui.runOnIdle { check(ui.activity.app.settings.value.engine == EngineMode.AmneziaWG) }
+        ui.onNodeWithText("AmneziaWG").performScrollTo().performClick()
+        ui.onNodeWithText("Auto").performClick()
+        ui.runOnIdle { check(ui.activity.app.settings.value.engine == EngineMode.Auto) }
+    }
+
+    @Test fun remoteProbeNeedsConsentAndUpdateChecksCanBeDisabled() {
+        ui.onNodeWithText("Traceroute").performClick()
+        ui.onNodeWithText("GeoTrace").performClick()
+        ui.onNodeWithText("Start").performScrollTo().performClick()
+        ui.onNodeWithText("I agree to a public remote measurement").assertExists()
+        ui.onNode(hasText("Start") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Settings").performClick()
+        ui.onNodeWithText("Automatic update checks").performScrollTo().performClick()
+        ui.runOnIdle { check(!ui.activity.app.settings.value.autoUpdate) }
+        ui.onNodeWithText("Check for updates").performScrollTo().assertIsEnabled()
+        ui.onNodeWithText("Email feedback").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun changeLanguageAndTheme() {

@@ -25,8 +25,13 @@ class SmartApp : Application(), Configuration.Provider {
             dns = prefs.getString("dns", "").orEmpty(),
             ipv6 = prefs.getBoolean("ipv6", true),
             awg = prefs.getBoolean("awg", true),
+            autoUpdate = prefs.getBoolean("autoUpdate", true),
             engine = EngineMode.entries.firstOrNull { it.name == prefs.getString("engine", "") }
-                ?: if (prefs.getBoolean("awg", true)) EngineMode.Auto else EngineMode.WireGuard,
+                ?: when {
+                    !prefs.contains("awg") -> EngineMode.AmneziaWG
+                    prefs.getBoolean("awg", true) -> EngineMode.Auto
+                    else -> EngineMode.WireGuard
+                },
             reconnect = prefs.getBoolean("reconnect", true),
             failover = prefs.getBoolean("failover", false),
             refresh = prefs.getBoolean("refresh", false),
@@ -43,14 +48,42 @@ class SmartApp : Application(), Configuration.Provider {
     @Synchronized fun change(transform: (Settings) -> Settings) {
         val old = settings.value
         val s = transform(old)
-        prefs.edit().putBoolean("showStatus", s.showStatus).putString("mode", s.mode.name).putStringSet("packages", s.apps)
+        prefs.edit().putBoolean("autoUpdate", s.autoUpdate).putBoolean("showStatus", s.showStatus).putString("mode", s.mode.name).putStringSet("packages", s.apps)
             .putString("dns", s.dns).putBoolean("ipv6", s.ipv6).putBoolean("awg", s.awg).putString("engine", s.engine.name)
             .putBoolean("reconnect", s.reconnect).putBoolean("failover", s.failover)
             .putBoolean("refresh", s.refresh).putBoolean("renew", s.renew).putString("theme", s.theme.name)
             .putString("language", s.language).putString("selected", s.selected).apply()
         preferences.value = s
+        if (old.autoUpdate != s.autoUpdate && !s.autoUpdate) {
+            availableUpdate.value = null
+            prefs.edit().remove("updateChecked").remove("updateAsset").apply()
+        }
         if (old.refresh != s.refresh) schedule(s.refresh)
         if (old.renew != s.renew) scheduleRenewal(s.renew)
+    }
+
+    internal val availableUpdate = MutableStateFlow<ReleaseAsset?>(null)
+    private val updateLock = kotlinx.coroutines.sync.Mutex()
+
+    internal suspend fun checkForUpdatesIfDue() {
+        if (!settings.value.autoUpdate || !updateLock.tryLock()) return
+        try {
+            val now = System.currentTimeMillis()
+            val version = packageManager.getPackageInfo(packageName, 0).versionName ?: return
+            if (!updateDue(now, prefs.getLong("updateChecked", 0))) {
+                val cached = prefs.getString("updateAsset", null)
+                if (cached != null) availableUpdate.value = Updates.select(cached, version, android.os.Build.SUPPORTED_ABIS.toList())
+                return
+            }
+            val result = withContext(Dispatchers.IO) { Updates.check(version, null) }
+            if (settings.value.autoUpdate) {
+                availableUpdate.value = result
+                prefs.edit().putLong("updateChecked", now)
+                    .putString("updateAsset", result?.releaseJson()).apply()
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { /* Manual checks remain available when offline. */ }
+        finally { updateLock.unlock() }
     }
 
     private fun schedule(enabled: Boolean) {
