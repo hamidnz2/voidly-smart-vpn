@@ -366,39 +366,36 @@ fun TraceScreen(
     if (showRemote) {
         val destination = remoteDestination(remoteTarget, session)
         val replay = remoteTarget.trim().startsWith("#")
-        AlertDialog(
-            onDismissRequest = { showRemote = false },
-            title = { Text(stringResource(R.string.trace_mode_remote)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(remoteTarget, { remoteTarget = it.take(70) }, singleLine = true,
-                        label = { Text(stringResource(R.string.trace_target_hint)) })
-                    Text(stringResource(R.string.trace_blank), style = MaterialTheme.typography.bodySmall)
-                    if (destination == null) Text(stringResource(R.string.trace_ip_needed),
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    if (!replay) {
-                        OutlinedTextField(city, { city = it.take(64) }, singleLine = true,
-                            label = { Text(stringResource(R.string.trace_remote_city)) })
-                        Text(stringResource(R.string.trace_remote_note), style = MaterialTheme.typography.bodySmall)
-                        if (destination != null) Text(stringResource(R.string.trace_target_line, destination))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(consent, { consent = it })
-                            Text(stringResource(R.string.trace_remote_consent))
-                        }
-                    }
+        androidx.activity.compose.BackHandler { showRemote = false }
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.trace_mode_remote), style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(remoteTarget, { remoteTarget = it.take(70) }, Modifier.fillMaxWidth(),
+                singleLine = true, label = { Text(stringResource(R.string.trace_target_hint)) })
+            Hint(stringResource(R.string.trace_blank))
+            if (destination == null) Text(stringResource(R.string.trace_ip_needed),
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (!replay) {
+                OutlinedTextField(city, { city = it.take(64) }, Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text(stringResource(R.string.trace_remote_city)) })
+                Hint(stringResource(R.string.trace_remote_note))
+                if (destination != null) Text(stringResource(R.string.trace_target_line, destination))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(consent, { consent = it })
+                    Text(stringResource(R.string.trace_remote_consent))
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = destination != null && (replay || (consent && city.trim().length >= 2)),
-                    onClick = {
-                        if (destination != null) {
-                            controller.start(scope, TraceRequest(TraceMode.REMOTE), destination, city.trim(), consent)
-                            showRemote = false
-                        }
-                    }) { Text(stringResource(R.string.trace_start)) }
-            },
-            dismissButton = { TextButton({ showRemote = false }) { Text(stringResource(R.string.cancel)) } }
-        )
+            }
+            Button(modifier = Modifier.fillMaxWidth(),
+                enabled = destination != null && (replay || (consent && city.trim().length >= 2)),
+                onClick = {
+                    if (destination != null) {
+                        controller.start(scope, TraceRequest(TraceMode.REMOTE), destination, city.trim(), consent)
+                        showRemote = false
+                    }
+                }) { Text(stringResource(R.string.trace_start)) }
+            TextButton({ showRemote = false }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
+        }
+        return
     }
 
     // Persist each finished run once into the inline history list.
