@@ -118,15 +118,18 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 Column(Modifier.statusBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp,
-                            if (page == Page.Home) Alignment.CenterHorizontally else Alignment.Start)) {
-                        Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
-                        Text(tr(if (page == Page.Home) R.string.app_name else page.title),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f, fill = page != Page.Home), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (page == Page.Home) update?.let { item ->
-                            TextButton({ page = Page.Settings }) { Text(tr(R.string.update_available, item.version)) }
+                    val direction = if (page == Page.Home) LayoutDirection.Ltr else LocalLayoutDirection.current
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp,
+                                if (page == Page.Home) Alignment.CenterHorizontally else Alignment.Start)) {
+                            Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
+                            Text(tr(if (page == Page.Home) R.string.app_name else page.title),
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f, fill = page != Page.Home), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (page == Page.Home) update?.let { item ->
+                                TextButton({ page = Page.Settings }) { Text(tr(R.string.update_available, item.version)) }
+                            }
                         }
                     }
                     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -204,6 +207,7 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
     val glass = if (dark) Color(0x95071D2F) else Color(0xA6FFFFFF)
     val border = BorderStroke(1.dp, if (dark) Color(0x5259A0C0) else Color(0x40337C9B))
     val measurement = state.route?.measurement?.collectAsStateWithLifecycle()?.value
+    val units = remember(context) { context.localized("en") }
     val samples by Session.samples.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("homeBody")) {
         val wide = maxWidth > maxHeight * 1.25f
@@ -226,54 +230,65 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
                 .onGloballyPositioned { onMapBounds(it.boundsInRoot()) })
         }
         val controls: @Composable ColumnScope.() -> Unit = {
-            if (state.phase == Phase.Connected) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    val ip = state.exitIp
-                    Text(if (ip == null) tr(R.string.exit_ip,"—") else "⧉   IP  \u2066$ip\u2069",
-                        Modifier.weight(1f).clickable(enabled=ip!=null) {
-                            if(ip!=null) context.getSystemService(android.content.ClipboardManager::class.java)
-                                .setPrimaryClip(android.content.ClipData.newPlainText("IP",ip))
-                        }.padding(vertical=6.dp),fontWeight=FontWeight.Bold,maxLines=1)
-                    measurement?.let { Text(tr(R.string.home_hops,it.hops.count { h -> h.address != null }),fontSize=12.sp) }
-                }
-            }
-            Surface(onClick = choose, shape = RoundedCornerShape(16.dp), color = glass, border=border) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=if(compact) 5.dp else 9.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(row?.let { location(it) } ?: tr(R.string.add),maxLines=1,overflow=TextOverflow.Ellipsis,
-                            style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                        if(row!=null) Text(row.label,maxLines=1,overflow=TextOverflow.Ellipsis,
-                            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            // Keep the IP, charts and numerical units in a stable order in both locales.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                if (state.phase == Phase.Connected) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        val ip = state.exitIp
+                        Text(if (ip == null) tr(R.string.exit_ip,"—") else "⧉   IP  \u2066$ip\u2069",
+                            Modifier.weight(1f).clickable(enabled=ip!=null) {
+                                if(ip!=null) context.getSystemService(android.content.ClipboardManager::class.java)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("IP",ip))
+                            }.padding(vertical=6.dp),fontWeight=FontWeight.Bold,maxLines=1)
+                        measurement?.let { Text(tr(R.string.home_hops,it.hops.count { h -> h.address != null }),fontSize=12.sp) }
                     }
-                    if(row!=null) {
-                        if (state.probe?.ms != null) Text("▂▄▆",color=MaterialTheme.colorScheme.primary,fontSize=11.sp)
-                        Text(latency(row,state),fontWeight=FontWeight.SemiBold,maxLines=1,fontSize=13.sp)
-                        Text(if(LocalLayoutDirection.current==LayoutDirection.Rtl) "‹" else "›",fontSize=22.sp)
-                    } else Icon(Icons.Default.Add,null)
                 }
-            }
-            Surface(shape=RoundedCornerShape(16.dp),color=glass,border=border,modifier=Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(vertical=if(compact) 5.dp else 10.dp,horizontal=4.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    for (down in listOf(true,false)) {
-                        val rate = if(down) state.speed?.down else state.speed?.up
-                        val total = if(down) state.counters?.rx else state.counters?.tx
-                        val tint = if(down) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                        Column(Modifier.weight(1f).padding(horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text(tr(if(down) R.string.download_speed else R.string.upload_speed),fontSize=11.sp,maxLines=1)
-                            Text(rate?.let { tr(R.string.per_second,Formatter.formatShortFileSize(context,it)) } ?: "—",
-                                fontSize=13.sp,lineHeight=16.sp,maxLines=1,fontWeight=FontWeight.Bold)
-                            SpeedGraph(samples,down,tint,if(compact) 14.dp else 22.dp)
-                            Text(tr(if(down) R.string.rx else R.string.tx)+" "+(total?.let { Formatter.formatShortFileSize(context,it) } ?: "—"),
-                                maxLines=1,fontSize=11.sp,lineHeight=16.sp)
+                Surface(onClick = choose, shape = RoundedCornerShape(16.dp), color = glass, border=border) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=if(compact) 5.dp else 9.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row?.let { location(it) } ?: tr(R.string.add),maxLines=1,overflow=TextOverflow.Ellipsis,
+                                style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                            if(row!=null) Text(row.label,maxLines=1,overflow=TextOverflow.Ellipsis,
+                                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        VerticalDivider(Modifier.height(46.dp),color=MaterialTheme.colorScheme.outline.copy(.35f))
+                        if(row!=null) {
+                            state.probe?.ms?.let { ms ->
+                                val bars = when { ms < 80 -> 4; ms < 160 -> 3; ms < 300 -> 2; else -> 1 }
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    repeat(4) { i ->
+                                        Box(Modifier.size(2.dp,(4+i*3).dp).background(
+                                            MaterialTheme.colorScheme.primary.copy(if(i<bars) 1f else .25f), CircleShape))
+                                    }
+                                }
+                            }
+                            Text(latency(row,state),fontWeight=FontWeight.SemiBold,maxLines=1,fontSize=13.sp)
+                            Text("›",fontSize=22.sp)
+                        } else Icon(Icons.Default.Add,null)
                     }
-                    Column(Modifier.weight(.85f),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(tr(R.string.time),fontSize=11.sp,maxLines=1)
-                        Text(String.format(Locale.ROOT,"%02d:%02d:%02d",state.seconds/3600,state.seconds/60%60,state.seconds%60),
-                            fontWeight=FontWeight.Bold,maxLines=1,fontSize=13.sp)
+                }
+                Surface(shape=RoundedCornerShape(16.dp),color=glass,border=border,modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(vertical=if(compact) 5.dp else 10.dp,horizontal=4.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        for (down in listOf(true,false)) {
+                            val rate = if(down) state.speed?.down else state.speed?.up
+                            val total = if(down) state.counters?.rx else state.counters?.tx
+                            val tint = if(down) MaterialTheme.colorScheme.primary else if(dark) Color(0xFF79D4FF) else Color(0xFF126893)
+                            Column(Modifier.weight(1f).padding(horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                Text(tr(if(down) R.string.download_speed else R.string.upload_speed),fontSize=11.sp,maxLines=1)
+                                Text(rate?.let { Formatter.formatShortFileSize(units,it) + "/s" } ?: "—",
+                                    fontSize=13.sp,lineHeight=16.sp,maxLines=1,fontWeight=FontWeight.Bold)
+                                SpeedGraph(samples,down,tint,if(compact) 14.dp else 22.dp)
+                                Text(tr(if(down) R.string.rx else R.string.tx)+" "+(total?.let { "\u2066" + Formatter.formatShortFileSize(units,it) + "\u2069" } ?: "—"),
+                                    maxLines=1,fontSize=11.sp,lineHeight=16.sp)
+                            }
+                            VerticalDivider(Modifier.height(46.dp),color=MaterialTheme.colorScheme.outline.copy(.35f))
+                        }
+                        Column(Modifier.weight(.85f),horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(tr(R.string.time),fontSize=11.sp,maxLines=1)
+                            Text(String.format(Locale.ROOT,"%02d:%02d:%02d",state.seconds/3600,state.seconds/60%60,state.seconds%60),
+                                fontWeight=FontWeight.Bold,maxLines=1,fontSize=13.sp)
+                        }
                     }
                 }
             }
@@ -374,8 +389,9 @@ private fun Power(phase: Phase, enabled: Boolean, onClick: () -> Unit) {
             tint.copy((if (active) .25f else .1f) + .1f * pulse), Color.Transparent), radius = r))
         drawCircle(tint.copy(.22f), r * .82f, style = Stroke(1.dp.toPx()))
         drawCircle(surface, r * .71f)
-        drawCircle(Brush.linearGradient(listOf(tint.copy(.19f), tint.copy(.025f))), r * .71f)
-        drawCircle(tint.copy(if (moving) .18f else .58f + .38f * pulse), r * .71f, style = Stroke(3.dp.toPx()))
+        drawCircle(Brush.radialGradient(listOf(tint.copy(.20f), tint.copy(.04f), tint.copy(.32f)), radius = r * .71f), r * .71f)
+        if (active) drawCircle(tint.copy(.17f), r * .70f, style = Stroke(8.dp.toPx()))
+        drawCircle(tint.copy(if (moving) .18f else .78f + .22f * pulse), r * .71f, style = Stroke(3.dp.toPx()))
         if (moving) {
             val edge = Offset(r * .18f, r * .18f)
             drawArc(tint, p * 360f, 96f + 55f * pulse, false, edge,
