@@ -179,22 +179,47 @@ class ScreenTest {
         ui.runOnIdle { check(ui.activity.app.settings.value.engine == EngineMode.Auto) }
     }
 
-    @Test fun remoteProbeNeedsConsentAndUpdateChecksCanBeDisabled() {
-        ui.onNodeWithText("Traceroute").performClick()
-        ui.onNodeWithText("GeoTrace").performClick()
-        ui.onNodeWithText("Start").performScrollTo().performClick()
-        ui.onNodeWithText("I agree to a public remote measurement").assertExists()
-        ui.onNodeWithText("Start").assertIsNotEnabled()
-        ui.onNodeWithText("Public IPv4 or #ID").performTextInput("8.8.8.8")
-        ui.onNodeWithText("Start").assertIsNotEnabled()
-        ui.onNode(isToggleable()).performClick()
-        ui.onNodeWithText("Start").assertIsEnabled()
-        ui.onNodeWithText("Cancel").performScrollTo().performClick()
+    @Test fun homeMapReplacesTraceTabAndUpdateChecksCanBeDisabled() {
+        ui.onNodeWithTag("geoBackground").assertIsDisplayed()
+        ui.onNodeWithText("Traceroute").assertDoesNotExist()
+        ui.onNodeWithText("GeoTrace").assertDoesNotExist()
+        val map = ui.onNodeWithTag("routeArea").fetchSemanticsNode().boundsInRoot
+        val button = ui.onNodeWithTag("power").fetchSemanticsNode().boundsInRoot
+        check(map.top >= button.bottom && map.height > 0)
         ui.onNodeWithText("Settings").performClick()
         ui.onNodeWithText("Automatic update checks").performScrollTo().performClick()
         ui.runOnIdle { check(!ui.activity.app.settings.value.autoUpdate) }
         ui.onNodeWithText("Check for updates").performScrollTo().assertIsEnabled()
         ui.onNodeWithText("Email feedback").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun connectedHomeShowsTotalsAndOnlyPublicAddress() {
+        val route = ConnectionRoute(OriginRecord("IR", 35.7, 51.4, 1, "Tehran"), "192.0.2.9")
+        val status = Status(Phase.Connected, "test-secret", counters = Counters(1, 8192, 4096),
+            seconds = 123, speed = Speed(25, 10), tunnelIp = "10.0.0.7", exitIp = "203.0.113.1", route = route)
+        try {
+            ui.runOnIdle { Session.publish(status) }
+            ui.onNodeWithText("00:02:03").assertIsDisplayed()
+            ui.onNodeWithText("203.0.113.1", substring = true).assertIsDisplayed()
+            ui.onNodeWithText("10.0.0.7", substring = true).assertDoesNotExist()
+            ui.onNodeWithText("Received ", substring = true).assertIsDisplayed()
+            ui.onNodeWithText("Sent ", substring = true).assertIsDisplayed()
+            ui.runOnIdle {
+                Session.note(Stage.Retry, 2500, 2)
+                Session.note(Stage.NetworkChanged, network = LinkKind.Cellular, previous = LinkKind.WiFi)
+                Session.fail(Problem.Timeout)
+                val report = Session.events.value.report()
+                check("2500 ms" in report && "WiFi → Cellular" in report)
+                check(listOf("test-secret", "10.0.0.7", "203.0.113.1", "192.0.2.9").none { it in report })
+                check(Session.samples.value.isEmpty())
+            }
+            ui.onNodeWithText("Activity").performClick()
+            ui.onNodeWithText("Errors").performClick()
+            ui.onNodeWithText("No handshake within 20 seconds.").assertIsDisplayed()
+            ui.onNodeWithText("Network").assertDoesNotExist()
+        } finally {
+            ui.runOnIdle { Session.publish(Status()); Session.clearHistory() }
+        }
     }
 
     @Test fun changeLanguageAndTheme() {

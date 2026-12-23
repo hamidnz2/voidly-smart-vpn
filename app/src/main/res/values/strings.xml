@@ -244,4 +244,13 @@
     <string name="route_auto">My route</string>
     <string name="route_places">Origin ≈ %1$s   ·   Exit ≈ %2$s (orange)</string>
     <string name="route_detail">Numbers show hops toward the VPN server. The exit is measured separately. Hidden hops and internal links cannot be verified.</string>
+    <string name="home_hops">%1$d replies</string>
+    <string name="log_all">All</string>
+    <string name="log_errors">Errors</string>
+    <string name="log_resolve">Resolving server</string>
+    <string name="log_dns">DNS servers configured</string>
+    <string name="log_wait">Waiting for handshake</string>
+    <string name="log_retry">Retry</string>
+    <string name="log_network">Network</string>
+    <string name="log_route">Route replies</string>
 </resources>

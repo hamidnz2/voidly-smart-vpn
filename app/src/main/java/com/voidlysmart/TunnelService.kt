@@ -3,6 +3,7 @@ package com.voidlysmart
 import android.app.*
 import android.content.Intent
 import android.net.VpnService
+import android.net.NetworkCapabilities
 import android.os.SystemClock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -12,6 +13,23 @@ class TunnelService : VpnService() {
     private val app get() = application as SmartApp
     private val repo get() = app.repository
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var lastLink: LinkKind? = null
+    private fun recordLink() {
+        val link = runCatching {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            when {
+                caps == null -> LinkKind.Offline
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> LinkKind.WiFi
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> LinkKind.Cellular
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> LinkKind.Ethernet
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> return
+                else -> LinkKind.Other
+            }
+        }.getOrNull() ?: return
+        if (link != lastLink) Session.note(Stage.NetworkChanged, network=link, previous=lastLink)
+        lastLink = link
+    }
     private var running: Job? = null
     private var restartPolicy = START_NOT_STICKY
     private var lastShow = true
@@ -189,6 +207,8 @@ class TunnelService : VpnService() {
         currentCoroutineContext().ensureActive()
         var last = Problem.Network
         var attempted = false
+        var retries = 0
+        var backoff = 0L
         while (true) {
             val rows = recovery.candidates(repo.dao.observe().first())
             if (rows.isEmpty()) return if (attempted) last else Problem.NoServer
@@ -199,8 +219,11 @@ class TunnelService : VpnService() {
                 if (row.awg && !settings.allowsAwg) continue
                 if (attempted) {
                     publish(Status(Phase.Reconnecting, row.id, last))
+                    Session.note(Stage.Retry, backoff + 1200, ++retries)
+                    backoff = 0
                     delay(1200)
                 }
+                recordLink()
                 attempted = true
                 val profile = try { repo.read(row) } catch (_: Exception) { return Problem.Profile }
                 var connectedAt: Long? = null
@@ -224,7 +247,8 @@ class TunnelService : VpnService() {
                     repo.refresh(row.source)
                 }
             }
-            delay(recovery.nextDelayMs() ?: return last)
+            backoff = recovery.nextDelayMs() ?: return last
+            delay(backoff)
         }
     }
 
@@ -238,7 +262,7 @@ class TunnelService : VpnService() {
         catch (_: Exception) { return Problem.Dns }
         currentCoroutineContext().ensureActive()
         if (!permitted()) return Problem.Permission
-        Session.note(Stage.DnsConfigured)
+        Session.note(Stage.DnsConfigured, count = text.lineSequence().firstOrNull { it.startsWith("DNS = ") }?.split(",")?.size)
         val engine: TunnelEngine = try {
             if (useAwg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
         } catch (e: CancellationException) { throw e }
@@ -275,7 +299,7 @@ class TunnelService : VpnService() {
                     Check.Verified -> {
                         if (!verified) {
                             onVerified()
-                            Session.note(Stage.HandshakeVerified)
+                            Session.note(Stage.HandshakeVerified, elapsed)
                             repo.dao.health(row.id, false, row.secret)
                             app.change { it.copy(selected = row.id) }
                             verified = true
@@ -300,6 +324,7 @@ class TunnelService : VpnService() {
                                 getSystemService(android.net.ConnectivityManager::class.java).probeTunnel()
                             }
                         }
+                        if (elapsed / 1000 % 5 == 0L) recordLink()
                         publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000,
                             speed = meter.sample(stats, elapsed), probe = probe,
                             tunnelIp = profile.tunnelIp, exitIp = exitIp, route = route,
@@ -308,8 +333,11 @@ class TunnelService : VpnService() {
                             routeJob = CoroutineScope(currentCoroutineContext()).launch {
                                 // Let Android publish the new VPN network before selecting its underlay.
                                 delay(750)
-                                if (Session.current.value.route === route && isTraceServiceActive())
+                                if (Session.current.value.route === route && isTraceServiceActive()) {
                                     route.run(applicationContext)
+                                    val result = route.measurement.value
+                                    Session.note(Stage.Route, count=result.hops.count { it.address != null }, trace=result.status)
+                                }
                             }
                         }
                         delay(1000)

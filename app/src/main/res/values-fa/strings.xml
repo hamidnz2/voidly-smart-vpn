@@ -73,8 +73,8 @@
     <string name="retry_error">درخواست انجام نشد. بعداً دوباره تلاش کنید.</string>
     <string name="cancel">لغو</string>
     <string name="ok">ادامه</string>
-    <string name="rx">دریافت</string>
-    <string name="tx">ارسال</string>
+    <string name="rx">دانلود کل</string>
+    <string name="tx">آپلود کل</string>
     <string name="time">مدت</string>
     <string name="verified">ارتباط با همتا تأیید شد</string>
     <string name="waiting">در انتظار تأیید همتا</string>
@@ -244,4 +244,13 @@
     <string name="route_auto">مسیر من</string>
     <string name="route_places">مبدأ ≈ %1$s   ·   خروجی ≈ %2$s (نارنجی)</string>
     <string name="route_detail">شماره‌ها گام‌های مسیر تا سرور VPN هستند. خروجی جدا اندازه‌گیری می‌شود. مسیر داخلی و گام‌های بی‌پاسخ قابل تأیید نیستند.</string>
+    <string name="home_hops">%1$d پاسخ</string>
+    <string name="log_all">همه</string>
+    <string name="log_errors">خطاها</string>
+    <string name="log_resolve">یافتن نشانی سرور</string>
+    <string name="log_dns">تعداد سرورهای DNS</string>
+    <string name="log_wait">انتظار برای تأیید اتصال</string>
+    <string name="log_retry">تلاش مجدد</string>
+    <string name="log_network">شبکه</string>
+    <string name="log_route">پاسخ‌های مسیر</string>
 </resources>
