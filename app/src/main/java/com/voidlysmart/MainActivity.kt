@@ -208,10 +208,20 @@ class MainActivity : ComponentActivity() {
             R.string.imported
         }
     }
-    fun subscribe(url: String) = ops.run(R.string.invalid) {
-        val rows = app.repository.subscribe(url)
-        app.change { it.copy(selected = rows.first().id) }
-        R.string.imported
+    fun subscribe(url: String) {
+        val channel = TelegramFeed.url(url)
+        ops.run(if (channel == null) R.string.invalid else R.string.tg_failed) {
+            val rows = app.repository.subscribe(url)
+            val first = rows.first()
+            if (channel != null) {
+                val names = app.getSharedPreferences("feed_names", 0)
+                val group = requireNotNull(first.source)
+                if (!names.contains(group)) names.edit().putString(group, "@" + url.trim()
+                    .trimEnd('/').substringAfterLast('/').removePrefix("@")).apply()
+                // Never activate public credentials or interrupt an established tunnel on import.
+            } else app.change { it.copy(selected = first.id) }
+            R.string.imported
+        }
     }
     fun restore() = backup.launch(arrayOf("*/*"))
     fun export(id: String) {

@@ -15,6 +15,39 @@ import javax.crypto.KeyGenerator
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class RepositoryTest {
+    @Test fun channelRefreshIsOneRequestAndNeverAccumulatesDuplicates() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDb::class.java).build()
+        try {
+            val peer = randomKey()
+            var page = (1..15).joinToString("") { channelPost(it, wgLink(peer)) }
+            var calls = 0
+            var selected = ""
+            val repo = Repository(db, fetch = {
+                check(it == "https://t.me/s/wirevpnguard")
+                calls++
+                page
+            }, seal = { _, value -> value.toByteArray() }, open = { _, bytes -> bytes.decodeToString() },
+                selected = { selected })
+            val rows = repo.subscribe(TelegramFeed.SAMPLE)
+            assertEquals(10, rows.size)
+            val group = rows.first().source!!
+            val again = repo.subscribe("@wirevpnguard")
+            assertEquals(rows.map { it.id }, again.map { it.id })
+            assertEquals(1, repo.dao.feeds().size)
+            assertEquals(2, calls)
+            selected = rows.first().id
+            page = (20..40).joinToString("") { channelPost(it, wgLink(peer)) }
+            assertTrue(repo.refresh(group))
+            val current = repo.dao.bySource(group)
+            assertEquals(10, current.size)
+            assertTrue(current.any { it.id == selected })
+            page = channelPost(50, TelegramFeed.SAMPLE)
+            assertFalse(repo.refresh(group))
+            assertEquals(current.map { it.id }.toSet(), repo.dao.bySource(group).map { it.id }.toSet())
+            assertEquals(4, calls)
+        } finally { db.close() }
+    }
+
     @Test fun feedUpdateIsAtomicAndPreservesFavorite() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDb::class.java).build()
         try {

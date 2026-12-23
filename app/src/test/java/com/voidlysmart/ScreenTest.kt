@@ -119,6 +119,14 @@ class ScreenTest {
         check(Countries.lookup(context, "node.example.de", "VPN") == "DE")
     }
 
+    @Test fun telegramImportOffersTheSampleAndRejectsInviteLinks() {
+        ui.onNodeWithText("Servers").performClick()
+        ui.onNodeWithText("Telegram channel").performClick()
+        ui.onNodeWithText(TelegramFeed.SAMPLE).performTextReplacement("https://t.me/+private")
+        ui.onNodeWithText("Import from Telegram").assertIsNotEnabled()
+        ui.onNodeWithText("Cancel").performClick()
+    }
+
     @Test fun cancellingServerSwitchKeepsCurrentSession() {
         val dao = ui.activity.app.repository.dao
         val current = Server("syd", "Sydney 01", byteArrayOf(), false)

@@ -32,6 +32,13 @@ internal fun serverGroups(rows: List<Server>) = rows.groupBy {
     it.source ?: if (it.regionId() != null) "voidly" else "manual"
 }.toSortedMap(compareBy<String> { it != "voidly" }.thenBy { it })
 
+@Composable
+private fun serverLocation(row: Server): String {
+    // Channels often reuse one title for every link. A stable suffix distinguishes the rows.
+    val suffix = if (row.source?.startsWith("tg_") == true) " · #" + row.id.take(6) else ""
+    return location(row) + suffix
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConfirmSwitch(current: Server, target: Server, dismiss: () -> Unit, confirm: () -> Unit) {
@@ -46,7 +53,7 @@ private fun ConfirmSwitch(current: Server, target: Server, dismiss: () -> Unit, 
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(.28f))) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(location(row), fontWeight = FontWeight.Bold)
+                            Text(serverLocation(row), fontWeight = FontWeight.Bold)
                             Text(row.label, style = MaterialTheme.typography.bodySmall)
                         }
                         Text(tr(if (next) R.string.switch_target else R.string.switch_current),
@@ -58,6 +65,39 @@ private fun ConfirmSwitch(current: Server, target: Server, dismiss: () -> Unit, 
             Button(confirm, Modifier.fillMaxWidth()) { Text(tr(R.string.switch_connect)) }
             OutlinedButton(dismiss, Modifier.fillMaxWidth()) { Text(tr(R.string.cancel)) }
         }
+    }
+}
+
+@Composable
+private fun TelegramImport(activity: MainActivity, enabled: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var link by rememberSaveable { mutableStateOf(TelegramFeed.SAMPLE) }
+    OutlinedButton({ open = true }, Modifier.fillMaxWidth(), enabled = enabled) {
+        Icon(Icons.Default.Send, null)
+        Spacer(Modifier.width(8.dp))
+        Text(tr(R.string.tg_title))
+    }
+    if (open) {
+        val valid = TelegramFeed.url(link) != null
+        AlertDialog(onDismissRequest = { open = false },
+            title = { Text(tr(R.string.tg_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(link, { if (it.length <= 128) link = it }, Modifier.fillMaxWidth(),
+                            singleLine = true, label = { Text(tr(R.string.tg_link)) },
+                            trailingIcon = { IconButton({ link = "" }) { Icon(Icons.Default.Close, tr(R.string.clear)) } })
+                    }
+                    if (!valid) Text(tr(R.string.tg_invalid), color = MaterialTheme.colorScheme.error)
+                    Hint(tr(R.string.tg_limit))
+                    SettingNote(tr(R.string.tg_support))
+                }
+            },
+            confirmButton = { Button({
+                activity.subscribe(link)
+                open = false
+            }, enabled = enabled && valid) { Text(tr(R.string.tg_import)) } },
+            dismissButton = { TextButton({ open = false }) { Text(tr(R.string.cancel)) } })
     }
 }
 
@@ -94,7 +134,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     var displayQr by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf<String?>(null) }
     val names = remember { app.getSharedPreferences("feed_names", 0) }
-    var titles by remember { mutableStateOf(names.all.toMap()) }
+    var titles by remember(working) { mutableStateOf(names.all.toMap()) }
     var collapsed by remember(search) { mutableStateOf(emptySet<String>()) }
     val shown = rows.filter { row ->
         (!favorites || row.favorite) && (row.label.contains(search.trim(), true) ||
@@ -132,6 +172,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (!selecting) item {
             DownloadAll(activity, enabled)
+            TelegramImport(activity, !working && (enabled || active != null))
             OutlinedButton(onClick = add, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, null)
                 Text(tr(R.string.add))
@@ -187,6 +228,13 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         Hint(members.size.toString())
                     }
+                    if (!selecting && group.startsWith("tg_")) {
+                        IconButton({
+                            ops.run { if (repo.refresh(group)) R.string.refreshed else R.string.tg_failed }
+                        }, enabled = !working && (enabled || active != null)) {
+                            Icon(Icons.Default.Refresh, tr(R.string.tg_refresh), tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                     if (selecting) {
                         val ids = members.map { it.id }.toSet()
                         Checkbox(marked.containsAll(ids), { marked = if (it) marked + ids else marked - ids })
@@ -218,7 +266,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         }.padding(vertical = 5.dp)) {
                             Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text(location(row), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            Text(serverLocation(row), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -329,6 +377,7 @@ fun Imports(activity: MainActivity, enabled: Boolean) {
                 }
             }
         }
+        TelegramImport(activity, enabled)
         Panel {
             Hint(tr(R.string.guide))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -101,6 +101,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork() = withContext(Dispatchers.IO) {
         val app = applicationContext as SmartApp
         if (!app.settings.value.refresh || Session.current.value.busy) return@withContext Result.success()
-        if (app.repository.refreshAll()) Result.success() else Result.retry()
+        // Keep failed feeds for the next scheduled cycle instead of endlessly retrying.
+        if (app.repository.refreshAll() || runAttemptCount >= 1) Result.success() else Result.retry()
     }
 }

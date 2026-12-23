@@ -80,22 +80,42 @@ class Repository(
         }
     }
 
-    suspend fun subscribe(input: String): List<Server> = lock.withLock {
+    private val downloading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    suspend fun subscribe(input: String): List<Server> {
+        val channel = TelegramFeed.url(input)
+        if (channel != null) return channelUpdate(channel)
         val url = sourceUrl(input)
-        val existing = dao.feeds().firstOrNull { open("feed/" + it.id, it.url) == url }
-        val id = existing?.id ?: uniqueId()
-        replace(existing ?: Feed(id, seal("feed/$id", url)), url)
+        require(java.net.URI(url).host.lowercase() !in setOf("t.me", "telegram.me"))
+        return lock.withLock {
+            val existing = dao.feeds().firstOrNull { open("feed/" + it.id, it.url) == url }
+            val id = existing?.id ?: uniqueId()
+            replace(existing ?: Feed(id, seal("feed/$id", url)), Profile.batch(fetch(url)))
+        }
     }
 
-    // Validate the entire response before changing any rows. Preserve IDs and stars
-    // by exit identity, even when a subscription changes order or rotates client keys.
-    private suspend fun replace(feed: Feed, url: String): List<Server> {
-        val batch = Profile.batch(fetch(url))
-        require(batch.distinctBy { it.identity }.size == batch.size)
+    private suspend fun channelUpdate(url: String, expected: String? = null): List<Server> {
+        check(downloading.add(url))
+        try {
+            // No repository lock during Telegram I/O. A concurrent delete wins over refresh.
+            val batch = withContext(Dispatchers.IO) { TelegramFeed.parse(url, fetch(url)) }
+            return lock.withLock {
+                val existing = dao.feeds().firstOrNull { open("feed/" + it.id, it.url) == url }
+                if (expected != null && existing?.id != expected) return@withLock emptyList()
+                val id = existing?.id ?: "tg_" + uniqueId()
+                replace(existing ?: Feed(id, seal("feed/$id", url)), batch, telegram = true)
+            }
+        } finally { downloading.remove(url) }
+    }
+
+    // Public channels can share a peer key across many different client credentials.
+    private suspend fun replace(feed: Feed, batch: List<Profile>, telegram: Boolean = false): List<Server> {
+        fun identity(p: Profile) = if (telegram) p.render() else p.identity
+        require(batch.distinctBy(::identity).size == batch.size)
         val previous = dao.bySource(feed.id)
-        val old = previous.map { it to read(it) }.associateBy { it.second.identity }
-        val rows = batch.mapIndexed { index, p ->
-            val prior = old[p.identity]
+        val old = previous.map { it to read(it) }.associateBy { identity(it.second) }
+        val updated = batch.mapIndexed { index, p ->
+            val prior = old[identity(p)]
             // Do not turn a failed server into a healthy one by downloading identical data.
             if (prior != null && prior.second.render() == p.render()) {
                 val name = p.providerName
@@ -103,6 +123,12 @@ class Repository(
             }
             else record(p, "VPN " + feed.id.take(4) + " · " + (index + 1), feed.id, prior?.first)
         }
+        // Keep a selected or active profile usable during rolling refreshes.
+        val rows = if (telegram) {
+            val pinned = setOf(selected(), Session.current.value.id)
+            val keep = previous.filter { row -> row.id in pinned && updated.none { it.id == row.id } }
+            (updated + keep).sortedByDescending { it.id in pinned }.take(TelegramFeed.LIMIT)
+        } else updated
         db.withTransaction {
             previous.filter { row -> rows.none { it.id == row.id } }.forEach { dao.delete(it.id) }
             dao.saveFeed(feed.copy(error = false))
@@ -120,13 +146,20 @@ class Repository(
         return rows
     }
 
-    suspend fun refresh(id: String): Boolean = lock.withLock {
-        val feed = dao.feed(id) ?: return@withLock true
-        try {
-            replace(feed, open("feed/$id", feed.url))
+    suspend fun refresh(id: String): Boolean {
+        val feed = dao.feed(id) ?: return true
+        return try {
+            val url = open("feed/$id", feed.url)
+            if (TelegramFeed.url(url) == url) channelUpdate(url, id)
+            else lock.withLock {
+                if (dao.feed(id) != null) replace(feed, Profile.batch(fetch(url)))
+            }
             true
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { dao.saveFeed(feed.copy(error = true)); false }
+        catch (_: Exception) {
+            lock.withLock { dao.feed(id)?.let { dao.saveFeed(it.copy(error = true)) } }
+            false
+        }
     }
 
     suspend fun refreshAll(): Boolean = dao.feeds().map { refresh(it.id) }.all { it }

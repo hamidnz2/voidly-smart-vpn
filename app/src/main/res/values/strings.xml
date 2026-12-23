@@ -37,6 +37,14 @@
     <string name="guide">Use a single-peer WireGuard or AmneziaWG profile with a full IPv4 route. Only import sources you trust.</string>
     <string name="files">Choose files</string>
     <string name="clipboard">Paste from clipboard</string>
+    <string name="tg_title">Telegram channel</string>
+    <string name="tg_link">Public channel link or @username</string>
+    <string name="tg_import">Import from Telegram</string>
+    <string name="tg_limit">Up to 10 profiles from the latest 20 public posts. Only trust known providers. Public keys and client credentials are shared.</string>
+    <string name="tg_support">Reads WireGuard links and configuration text. Files alone are unavailable. WARP reserved bytes are unsupported.</string>
+    <string name="tg_failed">Channel unavailable or no compatible public posts. Existing profiles kept.</string>
+    <string name="tg_refresh">Update this channel</string>
+    <string name="tg_invalid">Paste a public Telegram channel link.</string>
     <string name="source">HTTPS subscription or GitHub file</string>
     <string name="hint">Raw .conf, multiple profiles, or Base64 text. The source provider can see your address and supplies the keys.</string>
     <string name="subscribe">Import URL</string>

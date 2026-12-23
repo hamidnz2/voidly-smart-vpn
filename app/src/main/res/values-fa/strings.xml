@@ -37,6 +37,14 @@
     <string name="guide">یک پیکربندی WireGuard یا AmneziaWG با یک همتا و مسیر کامل IPv4 وارد کنید. فقط از منابع مطمئن استفاده کنید.</string>
     <string name="files">انتخاب فایل‌ها</string>
     <string name="clipboard">وارد کردن از حافظهٔ موقت</string>
+    <string name="tg_title">کانال تلگرام</string>
+    <string name="tg_link">لینک کانال عمومی یا ‎@username</string>
+    <string name="tg_import">دریافت از تلگرام</string>
+    <string name="tg_limit">حداکثر ۱۰ کانفیگ از ۲۰ پست آخر. کلیدهای این کانفیگ‌ها عمومی هستند. فقط از منبع مورد اعتماد استفاده کنید.</string>
+    <string name="tg_support">لینک و متن کانفیگ WireGuard خوانده می‌شود. فایل پیوست به‌تنهایی و پارامتر reserved در WARP پشتیبانی نمی‌شوند.</string>
+    <string name="tg_failed">کانال در دسترس نبود یا پست عمومی سازگار پیدا نشد. کانفیگ‌های قبلی حفظ شدند.</string>
+    <string name="tg_refresh">به‌روزرسانی این کانال</string>
+    <string name="tg_invalid">لینک یک کانال عمومی تلگرام را وارد کنید.</string>
     <string name="source">اشتراک HTTPS یا فایل گیت‌هاب</string>
     <string name="hint">فایل ‎.conf‎، چند پیکربندی یا متن Base64. ارائه‌دهندهٔ منبع نشانی شما را می‌بیند و کلیدها را تأمین می‌کند.</string>
     <string name="subscribe">وارد کردن نشانی</string>
