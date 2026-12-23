@@ -78,7 +78,16 @@
     <string name="time">Duration</string>
     <string name="verified">Peer handshake verified</string>
     <string name="waiting">Waiting for a peer handshake</string>
-    <string name="switch_note">Disconnect to change servers or import profiles.</string>
+    <string name="switch_note">Tap another server to review and switch.</string>
+    <string name="switch_title">Change server?</string>
+    <string name="switch_current">Current</string>
+    <string name="switch_target">New</string>
+    <string name="switch_connect">Switch and connect</string>
+    <string name="connection_settings">Connection settings</string>
+    <string name="advanced_options">Advanced</string>
+    <string name="application_options">Application</string>
+    <string name="display_options">Display</string>
+    <string name="switch_warning">Switching briefly interrupts the VPN.</string>
     <string name="apps">Separate apps</string>
     <string name="all">Disabled · All apps use VPN</string>
     <string name="include">Include · Only selected apps use VPN</string>

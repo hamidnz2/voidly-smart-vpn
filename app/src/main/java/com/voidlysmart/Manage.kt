@@ -32,6 +32,35 @@ internal fun serverGroups(rows: List<Server>) = rows.groupBy {
     it.source ?: if (it.regionId() != null) "voidly" else "manual"
 }.toSortedMap(compareBy<String> { it != "voidly" }.thenBy { it })
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConfirmSwitch(current: Server, target: Server, dismiss: () -> Unit, confirm: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = dismiss, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tr(R.string.switch_title), style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
+            for (row in listOf(current, target)) {
+                val next = row.id == target.id
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.background,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(.28f))) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(location(row), fontWeight = FontWeight.Bold)
+                            Text(row.label, style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(tr(if (next) R.string.switch_target else R.string.switch_current),
+                            color = if (next) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Hint(tr(R.string.switch_warning))
+            Button(confirm, Modifier.fillMaxWidth()) { Text(tr(R.string.switch_connect)) }
+            OutlinedButton(dismiss, Modifier.fillMaxWidth()) { Text(tr(R.string.cancel)) }
+        }
+    }
+}
+
 @Composable
 fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabled: Boolean,
             add: () -> Unit, home: () -> Unit) {
@@ -40,6 +69,23 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     val ops = activity.ops
     val stale by remember { repo.dao.stale() }.collectAsStateWithLifecycle(emptyList())
     val working by ops.working.collectAsStateWithLifecycle()
+    val status by Session.current.collectAsStateWithLifecycle()
+    val active = rows.firstOrNull { it.id == status.id && status.phase == Phase.Connected }
+    var requested by remember(status.id, status.phase) { mutableStateOf<String?>(null) }
+    val target = rows.firstOrNull { it.id == requested }
+    if (active != null && target != null) {
+        ConfirmSwitch(active, target, { requested = null }) {
+            requested = null
+            if (target.awg && !app.settings.value.allowsAwg) ops.notices.trySend(R.string.disabled_awg)
+            else if (!working && Session.current.value.id == active.id && Session.current.value.phase == Phase.Connected) {
+                try {
+                    activity.startService(android.content.Intent(activity, TunnelService::class.java)
+                        .setAction(TunnelService.SWITCH).putExtra("from", active.id).putExtra("target", target.id))
+                    home()
+                } catch (_: Exception) { ops.notices.trySend(R.string.retry_error) }
+            }
+        }
+    }
     var search by rememberSaveable { mutableStateOf("") }
     var favorites by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Server?>(null) }
@@ -90,7 +136,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                 Icon(Icons.Default.Add, null)
                 Text(tr(R.string.add))
             }
-            if (!enabled && !working) Hint(tr(R.string.switch_note))
+            if (active != null && !working) Hint(tr(R.string.switch_note))
             if (rows.isNotEmpty()) {
                 if (rows.size > 4 || search.isNotEmpty()) OutlinedTextField(search, { search = it.take(100) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -160,8 +206,12 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                             Icon(Icons.Default.Star, tr(R.string.star),
                                 tint = if (row.favorite) Color(0xFFEEA42C) else MaterialTheme.colorScheme.outline.copy(.45f))
                         }
-                        Column(Modifier.weight(1f).clickable(enabled) {
+                        Column(Modifier.weight(1f).clickable(enabled || (active != null && !working && !chosen)) {
                             if (selecting) return@clickable mark(row.id)
+                            if (active != null) {
+                                requested = row.id
+                                return@clickable
+                            }
                             app.change { it.copy(selected = row.id) }
                             Session.clearFailure()
                             home()
@@ -323,12 +373,35 @@ fun BackupDialog(activity: MainActivity) {
 }
 
 @Composable
+private fun SettingsGroup(title: Int, icon: androidx.compose.ui.graphics.vector.ImageVector,
+                          content: @Composable ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        color = colors.surface.copy(.76f), border = BorderStroke(1.dp, colors.primary.copy(.25f))) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(icon, null, Modifier.size(19.dp), tint = colors.primary)
+                Text(tr(title), color = colors.primary, fontWeight = FontWeight.Bold)
+            }
+            HorizontalDivider(color = colors.outline.copy(.2f))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingNote(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
 private fun Option(label: Int, note: Int, checked: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(tr(label), fontWeight = FontWeight.Medium)
-            Hint(tr(note))
+            SettingNote(tr(note))
         }
         Switch(checked, null)
     }
@@ -340,7 +413,7 @@ fun Preferences(app: SmartApp, s: Settings, importCities: () -> Unit, apps: () -
     val valid = remember(dns) { runCatching { dnsServers(dns) }.isSuccess }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Panel {
+        SettingsGroup(R.string.display_options, Icons.Default.Settings) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr(R.string.appearance), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 val (symbol, label) = when (s.theme) {
@@ -348,7 +421,7 @@ fun Preferences(app: SmartApp, s: Settings, importCities: () -> Unit, apps: () -
                     Theme.Light -> "☀" to R.string.light
                     Theme.Dark -> "☾" to R.string.dark
                 }
-                OutlinedButton({
+                TextButton({
                     app.change { it.copy(theme = Theme.entries[(it.theme.ordinal + 1) % Theme.entries.size]) }
                 }, Modifier.testTag("cycleTheme")) {
                     Text(symbol, fontSize = 21.sp)
@@ -356,6 +429,62 @@ fun Preferences(app: SmartApp, s: Settings, importCities: () -> Unit, apps: () -
                     Text(tr(label))
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(.18f))
+            Text(tr(R.string.language), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("" to R.string.system, "en" to R.string.en, "fa" to R.string.fa).forEach { (code, label) ->
+                    FilterChip(s.language == code, { app.change { it.copy(language = code) } }, { Text(tr(label)) })
+                }
+            }
+        }
+        SettingsGroup(R.string.connection_settings, Icons.Default.Refresh) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(R.string.engine), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box {
+                    var expanded by remember { mutableStateOf(false) }
+                    TextButton({ expanded = true }) {
+                        Text(if (s.engine == EngineMode.Auto) tr(R.string.engine_auto) else s.engine.name, maxLines = 1)
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
+                    DropdownMenu(expanded, { expanded = false }) {
+                        EngineMode.entries.forEach { mode ->
+                            DropdownMenuItem(text = {
+                                Text(if (mode == EngineMode.Auto) tr(R.string.engine_auto) else mode.name)
+                            }, onClick = {
+                                app.change { it.copy(engine = mode, awg = mode != EngineMode.WireGuard) }
+                                expanded = false
+                            })
+                        }
+                    }
+                }
+            }
+            SettingNote(tr(R.string.engine_note))
+            Option(R.string.auto, R.string.auto_note, s.reconnect) { v -> app.change { it.copy(reconnect = v) } }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(.18f))
+            TextButton(apps, Modifier.fillMaxWidth()) {
+                Text(tr(R.string.apps), Modifier.weight(1f))
+                Text("›", fontSize = 22.sp)
+            }
+            SettingNote(tr(R.string.next))
+        }
+        val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() }
+        SettingsGroup(R.string.application_options, Icons.Default.Email) {
+            Option(R.string.update_auto, R.string.update_auto_note, s.autoUpdate) { enabled ->
+                app.change { it.copy(autoUpdate = enabled) }
+            }
+
+            UpdateButton(app, version)
+            val context = LocalContext.current
+            OutlinedButton(onClick = {
+                val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO,
+                    android.net.Uri.parse("mailto:h.nejati1991@gmail.com"))
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Voidly Smart VPN Android $version")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                try { context.startActivity(intent) }
+                catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(context, "h.nejati1991@gmail.com", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.feedback)) }
             var askedHere by rememberSaveable { mutableStateOf(false) }
             val permission = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -379,48 +508,20 @@ fun Preferences(app: SmartApp, s: Settings, importCities: () -> Unit, apps: () -
                     app.change { it.copy(showStatus = true) }
                 } else app.change { it.copy(showStatus = enabled) }
             }
-            Text(tr(R.string.language), style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("" to R.string.system, "en" to R.string.en, "fa" to R.string.fa).forEach { (code, label) ->
-                    FilterChip(s.language == code, { app.change { it.copy(language = code) } }, { Text(tr(label)) })
-                }
-            }
         }
-        Panel {
-            Button(apps, Modifier.fillMaxWidth()) { Text(tr(R.string.apps)) }
-            Hint(tr(R.string.next))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(tr(R.string.engine), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Box {
-                    var expanded by remember { mutableStateOf(false) }
-                    OutlinedButton({ expanded = true }) {
-                        Text(if (s.engine == EngineMode.Auto) tr(R.string.engine_auto) else s.engine.name, maxLines = 1)
-                        Icon(Icons.Default.ArrowDropDown, null)
-                    }
-                    DropdownMenu(expanded, { expanded = false }) {
-                        EngineMode.entries.forEach { mode ->
-                            DropdownMenuItem(text = {
-                                Text(if (mode == EngineMode.Auto) tr(R.string.engine_auto) else mode.name)
-                            }, onClick = {
-                                app.change { it.copy(engine = mode, awg = mode != EngineMode.WireGuard) }
-                                expanded = false
-                            })
-                        }
-                    }
-                }
-            }
-            Hint(tr(R.string.engine_note))
+        SettingsGroup(R.string.advanced_options, Icons.Default.Edit) {
+            Option(R.string.failover, R.string.failover_note, s.failover) { v -> app.change { it.copy(failover = v) } }
+            Option(R.string.renew_auto, R.string.renew_note, s.renew) { v -> app.change { it.copy(renew = v) } }
+            Option(R.string.refresh_auto, R.string.refresh_note, s.refresh) { v -> app.change { it.copy(refresh = v) } }
             Option(R.string.ipv6, R.string.ipv6_note, s.ipv6) { v -> app.change { it.copy(ipv6 = v) } }
             OutlinedTextField(dns, { if (it.length < 200) dns = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(tr(R.string.dns)) }, isError = !valid)
-            Hint(tr(if (valid) R.string.dns_note else R.string.dns_error))
+            SettingNote(tr(if (valid) R.string.dns_note else R.string.dns_error))
             OutlinedButton({ app.change { it.copy(dns = dns.trim()) } }, enabled = valid && s.dns != dns) {
                 Text(tr(R.string.save))
             }
-        }
-        Panel {
             Text(tr(R.string.kill_switch), style = MaterialTheme.typography.titleMedium)
-            Hint(tr(R.string.kill_hint))
+            SettingNote(tr(R.string.kill_hint))
             val context = LocalContext.current
             OutlinedButton({
                 try {
@@ -430,40 +531,16 @@ fun Preferences(app: SmartApp, s: Settings, importCities: () -> Unit, apps: () -
                     android.widget.Toast.makeText(context, R.string.retry_error, android.widget.Toast.LENGTH_SHORT).show()
                 }
             }) { Text(tr(R.string.vpn_settings)) }
-        }
-        Panel {
-            Text(tr(R.string.about), style = MaterialTheme.typography.titleMedium)
-            Text(tr(R.string.developer_name))
-            Text(tr(R.string.app_name))
-            val version = remember { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() }
-            Hint(tr(R.string.version_label, version))
-            Option(R.string.update_auto, R.string.update_auto_note, s.autoUpdate) { enabled ->
-                app.change { it.copy(autoUpdate = enabled) }
-            }
-
-            UpdateButton(app, version)
-            val context = LocalContext.current
-            OutlinedButton(onClick = {
-                val intent = android.content.Intent(android.content.Intent.ACTION_SENDTO,
-                    android.net.Uri.parse("mailto:h.nejati1991@gmail.com"))
-                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Voidly Smart VPN Android $version")
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                try { context.startActivity(intent) }
-                catch (_: android.content.ActivityNotFoundException) {
-                    android.widget.Toast.makeText(context, "h.nejati1991@gmail.com", android.widget.Toast.LENGTH_LONG).show()
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.feedback)) }
-            Hint(tr(R.string.place_note))
+            SettingNote(tr(R.string.place_note))
             OutlinedButton(onClick = importCities, modifier = Modifier.fillMaxWidth()) {
                 Text(tr(R.string.trace_geo_import))
             }
-            Hint(tr(R.string.trace_city_note))
+            SettingNote(tr(R.string.trace_city_note))
         }
-        Panel {
-            Option(R.string.auto, R.string.auto_note, s.reconnect) { v -> app.change { it.copy(reconnect = v) } }
-            Option(R.string.failover, R.string.failover_note, s.failover) { v -> app.change { it.copy(failover = v) } }
-            Option(R.string.renew_auto, R.string.renew_note, s.renew) { v -> app.change { it.copy(renew = v) } }
-            Option(R.string.refresh_auto, R.string.refresh_note, s.refresh) { v -> app.change { it.copy(refresh = v) } }
+        SettingsGroup(R.string.about, Icons.Default.Info) {
+            Text(tr(R.string.developer_name))
+            Text(tr(R.string.app_name))
+            SettingNote(tr(R.string.version_label, version))
         }
     }
 }

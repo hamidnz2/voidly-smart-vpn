@@ -51,6 +51,7 @@ class HandshakeTest {
                         PersistentKeepalive = 2
                     """.trimIndent()
                     val row = repo.add(profile, "CI").single()
+                    val next = repo.add(profile, "Second profile").single()
                     try {
                         app.change { Settings(selected = row.id, awg = useAwg, reconnect = false,
                             engine = if (useAwg) EngineMode.AmneziaWG else EngineMode.WireGuard,
@@ -82,6 +83,20 @@ class HandshakeTest {
                             assertArrayEquals(nonce, response.data.copyOf(response.length))
                         }
                         withTimeout(10000) { Session.current.first { (it.counters?.rx ?: 0) > 0 } }
+                        app.startService(Intent(service).setAction(TunnelService.SWITCH)
+                            .putExtra("from", row.id).putExtra("target", next.id))
+                        val switched = withTimeout(35000) {
+                            Session.current.first { it.phase == Phase.Failed ||
+                                (it.phase == Phase.Connected && it.id == next.id) }
+                        }
+                        assertEquals(Phase.Connected, switched.phase)
+                        assertTrue(switched.counters!!.handshake > 0)
+                        assertEquals(next.id, app.settings.value.selected)
+                        assertNotSame(route, switched.route)
+                        assertNotEquals(true, switched.route?.network?.let { network ->
+                            app.getSystemService(android.net.ConnectivityManager::class.java)
+                                .getNetworkCapabilities(network)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                        })
                         inst.sendStatus(0, android.os.Bundle().apply {
                             putString("stream", "$engine handshake and UDP echo verified\n")
                         })
@@ -89,6 +104,7 @@ class HandshakeTest {
                         app.startService(Intent(service).setAction(TunnelService.STOP))
                         withTimeout(10000) { Session.current.first { !it.busy } }
                         repo.remove(row)
+                        repo.remove(next)
                         delay(1500)
                     }
                     assertEquals(Phase.Disconnected, Session.current.value.phase)

@@ -34,6 +34,26 @@ class ConnectionRoute internal constructor(
     }
 
     internal suspend fun run(context: Context) {
-        collect({ LocalTracerouteEngine(context).trace(it) }) { TraceGeo.locate(context, it) }
+        val engine = LocalTracerouteEngine(context)
+        collect(engine::trace) { TraceGeo.locate(context, it) }
+        val first = snapshots.value
+        if (!first.needsRetry(endpoint)) return
+        kotlinx.coroutines.delay(1800)
+        if (Session.current.value.route !== this) return
+        // Keep the first pass visible. Never splice hops from different routes.
+        val retry = ConnectionRoute(origin, endpoint, network)
+        retry.collect(engine::trace) { TraceGeo.locate(context, it) }
+        val second = retry.measurement.value
+        if (second.mappedTransit(endpoint) > first.mappedTransit(endpoint) ||
+            second.mappedTransit(endpoint) == first.mappedTransit(endpoint) &&
+            (second.status == TraceStatus.REACHED || second.hops.count { it.address != null } >
+                first.hops.count { it.address != null })) snapshots.value = second
     }
 }
+
+internal fun TraceMeasurement.mappedTransit(endpoint: String) =
+    hops.count { it.location != null && it.address != null && it.address != endpoint }
+
+internal fun TraceMeasurement.needsRetry(endpoint: String) =
+    status != TraceStatus.CANCELLED && error != TraceError.NETWORK_CHANGED &&
+        (mappedTransit(endpoint) == 0 || status == TraceStatus.FAILED)

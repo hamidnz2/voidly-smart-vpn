@@ -30,6 +30,7 @@ class TunnelService : VpnService() {
         if (link != lastLink) Session.note(Stage.NetworkChanged, network=link, previous=lastLink)
         lastLink = link
     }
+    private var switchTo: String? = null
     private var running: Job? = null
     private var restartPolicy = START_NOT_STICKY
     private var lastShow = true
@@ -77,6 +78,7 @@ class TunnelService : VpnService() {
     private fun markStopFailed() = synchronized(traceLifecycleLock) { stopFailed = true }
 
     override fun onRevoke() {
+        switchTo = null
         markStopping()
         scope.launch {
             running?.cancel()
@@ -86,7 +88,20 @@ class TunnelService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latestId = startId
+        if (intent?.action == SWITCH) {
+            val current = Session.current.value
+            val target = intent.getStringExtra("target")
+            if (!stopping && running?.isActive == true && current.phase == Phase.Connected &&
+                current.id == intent.getStringExtra("from") && !target.isNullOrBlank() && target != current.id) {
+                switchTo = target
+                markStopping()
+                Session.publish(Status(Phase.Disconnecting, current.id))
+                running?.cancel()
+            } else if (running?.isCompleted != false) stopSelf(startId)
+            return restartPolicy
+        }
         if (intent?.action == STOP) {
+            switchTo = null
             markStopping()
             if (running?.isActive == true) {
                 Session.publish(Session.current.value.copy(phase = Phase.Disconnecting))
@@ -95,11 +110,15 @@ class TunnelService : VpnService() {
             return START_NOT_STICKY
         }
         if (running?.isCompleted == false) return if (stopping) START_NOT_STICKY else restartPolicy
-        resetTraceLifecycle()
-        Session.clearFault()
         val saved = app.settings.value
         val systemStart = intent?.action == SERVICE_INTERFACE
         val settings = if (systemStart) saved.copy(reconnect = true) else saved
+        return begin(settings, startId)
+    }
+
+    private fun begin(settings: Settings, startId: Int): Int {
+        resetTraceLifecycle()
+        Session.clearFault()
         try {
             startForeground(17, notification(Phase.Connecting))
         } catch (_: Exception) {
@@ -118,16 +137,27 @@ class TunnelService : VpnService() {
             } catch (e: LinkageError) { failure = Session.fault(e) }
             catch (e: Exception) { failure = Session.fault(e) }
             finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                when {
-                    stopFailed -> Session.fail(Problem.Stop)
-                    failure != null && !stopping -> Session.fail(failure)
-                    else -> Session.publish(Status())
+                // Only start the confirmed target after the previous engine has fully closed.
+                val next = switchTo
+                switchTo = null
+                if (next != null && !stopFailed && scope.isActive && activeInstance === this@TunnelService) {
+                    begin(app.settings.value.copy(selected = next), latestId)
+                } else {
+                    finishSession(failure)
                 }
-                stopSelf(latestId)
             }
         }
         return restartPolicy
+    }
+
+    private fun finishSession(failure: Problem?) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        when {
+            stopFailed -> Session.fail(Problem.Stop)
+            failure != null && !stopping -> Session.fail(failure)
+            else -> Session.publish(Status())
+        }
+        stopSelf(latestId)
     }
 
     override fun onDestroy() {
@@ -227,10 +257,16 @@ class TunnelService : VpnService() {
                 attempted = true
                 val profile = try { repo.read(row) } catch (_: Exception) { return Problem.Profile }
                 var connectedAt: Long? = null
-                val active = connectivity.activeNetwork
+                // Android may still report the previous VPN during teardown.
+                var active = connectivity.directNetwork()
+                for (wait in 1..10) {
+                    if (active != null || connectivity.activeNetwork == null) break
+                    delay(150)
+                    active = connectivity.directNetwork()
+                }
                 if (active != network || origin == null) {
                     network = active
-                    origin = if (active != null && isTraceServiceActive()) TraceOrigin.capture(applicationContext) else null
+                    origin = if (active != null && !stopping) TraceOrigin.capture(applicationContext, active) else null
                     currentCoroutineContext().ensureActive()
                 }
                 last = attempt(row, profile, settings, origin, network) { connectedAt = SystemClock.elapsedRealtime() }
@@ -267,7 +303,7 @@ class TunnelService : VpnService() {
             if (useAwg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
-        val underlay = getSystemService(android.net.ConnectivityManager::class.java).activeNetwork
+        val underlay = getSystemService(android.net.ConnectivityManager::class.java).directNetwork()
         val route = ConnectionRoute(origin.takeIf { network == underlay }, address, underlay)
         var routeJob: Job? = null
         var exitCheck: Deferred<String?>? = null
@@ -356,6 +392,7 @@ class TunnelService : VpnService() {
     }
 
     companion object {
+        const val SWITCH = "com.voidlysmart.SWITCH"
         const val STOP = "com.voidlysmart.STOP"
         private val traceLifecycleLock = Any()
         @Volatile internal var activeInstance: TunnelService? = null

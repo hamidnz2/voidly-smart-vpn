@@ -78,7 +78,16 @@
     <string name="time">مدت</string>
     <string name="verified">ارتباط با همتا تأیید شد</string>
     <string name="waiting">در انتظار تأیید همتا</string>
-    <string name="switch_note">برای تغییر سرور یا ورود پیکربندی، اتصال را قطع کنید.</string>
+    <string name="switch_note">برای تغییر سرور، سرور جدید را انتخاب کنید.</string>
+    <string name="switch_title">تغییر سرور؟</string>
+    <string name="switch_current">فعلی</string>
+    <string name="switch_target">جدید</string>
+    <string name="switch_connect">تغییر و اتصال</string>
+    <string name="connection_settings">اتصال</string>
+    <string name="advanced_options">پیشرفته</string>
+    <string name="application_options">برنامه</string>
+    <string name="display_options">ظاهر</string>
+    <string name="switch_warning">هنگام تعویض سرور، اتصال VPN لحظه‌ای قطع می‌شود.</string>
     <string name="apps">تفکیک برنامه‌ها</string>
     <string name="all">غیرفعال · همهٔ برنامه‌ها از VPN استفاده کنند</string>
     <string name="include">شامل · فقط برنامه‌های انتخابی از VPN استفاده کنند</string>

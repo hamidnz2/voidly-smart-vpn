@@ -111,25 +111,27 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
     var mapBounds by remember { mutableStateOf(Rect.Zero) }
     val dark = MaterialTheme.colorScheme.background.luminance() < .4f
     Box(Modifier.fillMaxSize()) {
-        if (page == Page.Home) HomeMap(status.route, status.exitIp, mapBounds, dark)
+        if (page == Page.Home) HomeMap(status.route, status.exitIp, mapBounds, dark,
+            idle = status.phase == Phase.Disconnected || status.phase == Phase.Failed)
+        if (page == Page.Settings) {
+            HomeMap(null, null, Rect.Zero, dark)
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(.73f)))
+        }
         Scaffold(
-            containerColor = if (page == Page.Home) Color.Transparent else MaterialTheme.colorScheme.background,
+            containerColor = if (page == Page.Home || page == Page.Settings) Color.Transparent else MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
                 Column(Modifier.statusBarsPadding()) {
-                    val direction = if (page == Page.Home) LayoutDirection.Ltr else LocalLayoutDirection.current
-                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp,
-                                if (page == Page.Home) Alignment.CenterHorizontally else Alignment.Start)) {
-                            Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
-                            Text(tr(if (page == Page.Home) R.string.app_name else page.title),
-                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f, fill = page != Page.Home), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (page == Page.Home) update?.let { item ->
-                                TextButton({ page = Page.Settings }) { Text(tr(R.string.update_available, item.version)) }
-                            }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (page == Page.Settings) Icon(Icons.Default.Settings, null, Modifier.size(28.dp), tint=MaterialTheme.colorScheme.primary)
+                        else Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
+                        Text(tr(if (page == Page.Home) R.string.app_name else page.title),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f, fill = page != Page.Home || update != null), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (page == Page.Home) update?.let { item ->
+                            TextButton({ page = Page.Settings }) { Text(tr(R.string.update_available, item.version)) }
                         }
                     }
                     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -207,6 +209,26 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
     val glass = if (dark) Color(0x95071D2F) else Color(0xA6FFFFFF)
     val border = BorderStroke(1.dp, if (dark) Color(0x5259A0C0) else Color(0x40337C9B))
     val measurement = state.route?.measurement?.collectAsStateWithLifecycle()?.value
+    var showHops by remember(state.route) { mutableStateOf(false) }
+    if (showHops && measurement != null) {
+        AlertDialog(onDismissRequest = { showHops = false },
+            title = { Text(tr(R.string.route_auto)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Hint(tr(R.string.route_detail))
+                    LazyColumn(Modifier.heightIn(max=320.dp)) {
+                        items(measurement.hops) { hop ->
+                            Row(Modifier.fillMaxWidth().padding(vertical=5.dp)) {
+                                Text("#${hop.index}  ", color=MaterialTheme.colorScheme.primary)
+                                Text(hop.location?.city ?: tr(if (hop.address == null) R.string.silent else R.string.place_unknown),
+                                    Modifier.weight(1f))
+                                hop.rttMillis?.let { Text(tr(R.string.ms, it.toLong())) }
+                            }
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton({ showHops = false }) { Text(tr(R.string.ok)) } })
+    }
     val units = remember(context) { context.localized("en") }
     val samples by Session.samples.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("homeBody")) {
@@ -240,7 +262,11 @@ private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: B
                                 if(ip!=null) context.getSystemService(android.content.ClipboardManager::class.java)
                                     .setPrimaryClip(android.content.ClipData.newPlainText("IP",ip))
                             }.padding(vertical=6.dp),fontWeight=FontWeight.Bold,maxLines=1)
-                        measurement?.let { Text(tr(R.string.home_hops,it.hops.count { h -> h.address != null }),fontSize=12.sp) }
+                        measurement?.let {
+                            Text(tr(R.string.home_hops,it.hops.count { h -> h.address != null }) + "  ›",
+                                Modifier.clickable { showHops = true }.padding(6.dp),
+                                color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
+                        }
                     }
                 }
                 Surface(onClick = choose, shape = RoundedCornerShape(16.dp), color = glass, border=border) {

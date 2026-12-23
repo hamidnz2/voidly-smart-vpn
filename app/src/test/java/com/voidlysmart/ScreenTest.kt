@@ -119,6 +119,26 @@ class ScreenTest {
         check(Countries.lookup(context, "node.example.de", "VPN") == "DE")
     }
 
+    @Test fun cancellingServerSwitchKeepsCurrentSession() {
+        val dao = ui.activity.app.repository.dao
+        val current = Server("syd", "Sydney 01", byteArrayOf(), false)
+        val other = Server("par", "Paris 02", byteArrayOf(), false)
+        kotlinx.coroutines.runBlocking { dao.save(listOf(current, other)) }
+        try {
+            ui.runOnIdle { Session.publish(Status(Phase.Connected, current.id)) }
+            ui.onNodeWithText("Servers").performClick()
+            ui.waitUntil(5000) { ui.onAllNodesWithText(other.label).fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText(other.label).performScrollTo().performClick()
+            ui.onNodeWithText("Switch and connect").assertExists()
+            ui.onNodeWithText("Cancel").performClick()
+            ui.onNodeWithText("Change server?").assertDoesNotExist()
+            check(Session.current.value.id == current.id && Session.current.value.phase == Phase.Connected)
+        } finally {
+            ui.runOnIdle { Session.publish(Status()) }
+            kotlinx.coroutines.runBlocking { dao.delete(current.id); dao.delete(other.id) }
+        }
+    }
+
     @Test fun latencySurvivesNavigationAndMissedProbes() {
         val dao = ui.activity.app.repository.dao
         val row = Server("test", "Local", byteArrayOf(), false)
