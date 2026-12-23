@@ -241,4 +241,7 @@
     <string name="trace_reported">گزارش‌شده توسط مبدأ</string>
     <string name="preview_update">نسخهٔ %1$s آماده است. نسخهٔ رسمی جدا از این نسخهٔ آزمایشی نصب می‌شود.</string>
     <string name="view_release">مشاهدهٔ نسخهٔ رسمی</string>
+    <string name="route_auto">مسیر من</string>
+    <string name="route_places">مبدأ ≈ %1$s   ·   خروجی ≈ %2$s (نارنجی)</string>
+    <string name="route_detail">شماره‌ها گام‌های مسیر تا سرور VPN هستند. خروجی جدا اندازه‌گیری می‌شود. مسیر داخلی و گام‌های بی‌پاسخ قابل تأیید نیستند.</string>
 </resources>

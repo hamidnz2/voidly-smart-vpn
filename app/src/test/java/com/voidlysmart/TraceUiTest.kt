@@ -14,6 +14,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TraceUiTest {
+    @Test fun connectionRouteKeepsSilentHopsAndNeverInventsAnExit() = runBlocking {
+        val route = ConnectionRoute(null, "9.9.9.9")
+        val city = TraceLocation("Berlin", 52.5, 13.4)
+        route.collect({ request ->
+            assertEquals(TraceMode.DIRECT, request.mode)
+            flow { emit(TraceMeasurement(request.mode, route.endpoint, listOf(
+                TraceHop(1, null, null), TraceHop(2, "8.8.8.8", 32.0)), TraceStatus.UNCONFIRMED)) }
+        }) { city }
+        assertEquals(listOf(null, city), route.measurement.value.hops.map { it.location })
+        assertEquals(TraceStatus.UNCONFIRMED, route.measurement.value.status)
+        assertTrue(ConnectionRoute(null, "8.8.4.4").measurement.value.hops.isEmpty())
+    }
+
 
     @Test fun blankRemoteTargetRequiresActivePublicExit() {
         val connected = Status(Phase.Connected, exitIp = "9.9.9.9")

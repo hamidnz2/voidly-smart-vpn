@@ -328,7 +328,22 @@ fun TraceScreen(
     var city by TraceUiState.remoteCity
     var showRemote by remember { mutableStateOf(false) }
     var consent by remember(remoteTarget, city, session.exitIp, showRemote) { mutableStateOf(false) }
-    val measurement = latest?.takeIf { it.mode == mode }
+    val route = session.route?.takeIf { session.phase == Phase.Connected }
+    var automatic by remember(route) { mutableStateOf(route != null && !running) }
+    val autoResult = route?.measurement?.collectAsState()?.value
+    val measurement = if (automatic) autoResult else latest?.takeIf { it.mode == mode }
+    val shownOrigin = if (automatic) route?.origin else origin?.takeUnless { mode == TraceMode.REMOTE }
+    var exit by remember(route, session.exitIp) { mutableStateOf<TraceLocation?>(null) }
+    LaunchedEffect(route, session.exitIp) {
+        val ip = session.exitIp ?: return@LaunchedEffect
+        if (route != null) exit = withContext(Dispatchers.IO) { runCatching { effectiveLocate(ip) }.getOrNull() }
+    }
+    LaunchedEffect(route) {
+        if (route != null) {
+            TraceUiState.selectedHop.value = null
+            TraceUiState.camera.userMoved = false
+        }
+    }
     LaunchedEffect(session.phase) {
         if (mode != TraceMode.REMOTE && !running) mode = internalTraceMode(session.phase)
     }
@@ -401,7 +416,7 @@ fun TraceScreen(
     // Persist each finished run once into the inline history list.
     LaunchedEffect(measurement) {
         val m = measurement ?: return@LaunchedEffect
-        if (m.status == TraceStatus.RUNNING || m.hops.isEmpty()) return@LaunchedEffect
+        if (automatic || m.status == TraceStatus.RUNNING || m.hops.isEmpty()) return@LaunchedEffect
         if (m === TraceUiState.savedMeasurement) return@LaunchedEffect
         TraceUiState.savedMeasurement = m
         val destination = endpointCityLabel(m.target)
@@ -422,9 +437,12 @@ fun TraceScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (route != null) FilterChip(selected = automatic,
+                onClick = { automatic = true; selectedHop = null; showHistory = false },
+                label = { Text(stringResource(R.string.route_auto)) })
             TraceMode.entries.forEach { option ->
-                FilterChip(selected = mode == option, enabled = !running,
-                    onClick = { mode = option; selectedHop = null; showHistory = false },
+                FilterChip(selected = !automatic && mode == option, enabled = !running,
+                    onClick = { automatic = false; mode = option; selectedHop = null; showHistory = false },
                     label = { Text(stringResource(when (option) {
                         TraceMode.DIRECT -> R.string.trace_mode_direct
                         TraceMode.VPN -> R.string.trace_mode_vpn
@@ -432,7 +450,7 @@ fun TraceScreen(
                     }), maxLines = 1) })
             }
         }
-        if (measurement == null || !canStart) {
+        if (!automatic && (measurement == null || !canStart)) {
             Text(stringResource(when (mode) {
                 TraceMode.DIRECT -> R.string.trace_one_mode_note
                 TraceMode.VPN -> if (vpn) R.string.trace_vpn_note else R.string.trace_error_no_vpn
@@ -562,17 +580,18 @@ fun TraceScreen(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             TraceGlobe(
                 hops = current?.hops.orEmpty(),
-                origin = origin?.takeUnless { mode == TraceMode.REMOTE }?.let {
+                exit = exit.takeIf { automatic },
+                origin = shownOrigin?.let {
                     TraceLocation(it.country, it.latitude, it.longitude)
                 },
-                originLabel = origin?.takeUnless { mode == TraceMode.REMOTE }?.let {
+                originLabel = shownOrigin?.let {
                     stringResource(
                         if (shouldRefreshCurrentOrigin(session.phase)) {
                             R.string.trace_current_location_marker
                         } else {
                             R.string.trace_origin_marker
                         },
-                        it.country
+                        it.city ?: it.country
                     )
                 },
                 status = current?.status ?: TraceStatus.CANCELLED,
@@ -620,6 +639,7 @@ fun TraceScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth().clickable {
+                                    automatic = false
                                     mode = entry.measurement.mode
                                     TraceUiState.savedMeasurement = entry.measurement
                                     controller.restore(entry.measurement)
@@ -759,7 +779,13 @@ fun TraceScreen(
                 )
             }
         }
-        if (mode != TraceMode.REMOTE) Text(
+        if (automatic) {
+            val unknown = stringResource(R.string.place_unknown)
+            Text(stringResource(R.string.route_places, shownOrigin?.city ?: shownOrigin?.country ?: unknown,
+                exit?.city ?: unknown), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.route_detail), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (mode != TraceMode.REMOTE) Text(
             origin?.let {
                 stringResource(
                     if (shouldRefreshCurrentOrigin(session.phase)) {
@@ -781,7 +807,7 @@ fun TraceScreen(
         )
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (mode == TraceMode.VPN) {
+            if (!automatic && mode == TraceMode.VPN) {
                 FilterChip(selected = live, enabled = !running && vpn, onClick = { live = !live },
                     label = { Text(stringResource(R.string.trace_live)) })
             }
@@ -795,7 +821,7 @@ fun TraceScreen(
                 Text(stringResource(R.string.trace_debug_log))
             }
         }
-        Button(
+        if (!automatic || running) Button(
             enabled = running || canStart,
             onClick = { if (running) controller.stop() else start() },
             modifier = Modifier.fillMaxWidth()

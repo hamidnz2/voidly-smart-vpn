@@ -241,4 +241,7 @@
     <string name="trace_reported">Reported by probe</string>
     <string name="preview_update">Version %1$s is available. The official build installs separately from this preview.</string>
     <string name="view_release">View official release</string>
+    <string name="route_auto">My route</string>
+    <string name="route_places">Origin ≈ %1$s   ·   Exit ≈ %2$s (orange)</string>
+    <string name="route_detail">Numbers show hops toward the VPN server. The exit is measured separately. Hidden hops and internal links cannot be verified.</string>
 </resources>

@@ -18,7 +18,8 @@ internal data class OriginRecord(
     val country: String,
     val latitude: Double,
     val longitude: Double,
-    val capturedAtMillis: Long
+    val capturedAtMillis: Long,
+    val city: String? = null
 )
 
 /** Known anycast addresses: GeoIP country is meaningless for these. */
@@ -66,7 +67,7 @@ internal object TraceOrigin {
      * bounded timeout, any failure keeps the previous stored origin.
      */
     fun capture(context: Context): OriginRecord? = runCatching {
-        val conn = URL("https://www.cloudflare.com/cdn-cgi/trace")
+        val conn = URL("https://1.1.1.1/cdn-cgi/trace")
             .openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
@@ -82,7 +83,7 @@ internal object TraceOrigin {
                 ?: TraceGeo.locateCountry(context, country) ?: return null
             val record = OriginRecord(
                 country, location.latitude, location.longitude,
-                System.currentTimeMillis()
+                System.currentTimeMillis(), location.city.takeIf { location.granularity == TraceLocationGranularity.CITY }
             )
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY, encodeOrigin(record)).apply()

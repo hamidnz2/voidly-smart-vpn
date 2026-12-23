@@ -62,6 +62,14 @@ class HandshakeTest {
                         assertEquals("$engine session ${result.problem} ${Session.lastFault.orEmpty()}",
                             Phase.Connected, result.phase)
                         assertTrue(result.counters!!.handshake > 0)
+                        val route = requireNotNull(result.route)
+                        assertEquals("10.0.2.2", route.endpoint)
+                        val trace = withTimeout(8500) {
+                            route.measurement.first { it.hops.isNotEmpty() || it.status != TraceStatus.RUNNING }
+                        }
+                        assertEquals(TraceMode.DIRECT, trace.mode)
+                        assertEquals(route.endpoint, trace.target)
+                        assertTrue("No automatic probe: ${trace.error}", trace.hops.isNotEmpty())
                         assertEquals(if (useAwg) Stage.AWG else Stage.WG,
                             Session.events.value.first { it.stage == Stage.WG || it.stage == Stage.AWG }.stage)
                         DatagramSocket().use { socket ->

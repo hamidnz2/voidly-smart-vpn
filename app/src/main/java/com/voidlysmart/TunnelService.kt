@@ -182,7 +182,10 @@ class TunnelService : VpnService() {
         val first = repo.dao.get(settings.selected) ?: return Problem.NoServer
         if (first.awg && !settings.allowsAwg) return Problem.DisabledAwg
         // The foreground notification is already active. A disconnect cancels startup too.
-        if (isTraceServiceActive()) TraceOrigin.capture(applicationContext)
+        runCatching { TraceGeo.warmUp(applicationContext) }
+        val connectivity = getSystemService(android.net.ConnectivityManager::class.java)
+        var network: android.net.Network? = null
+        var origin: OriginRecord? = null
         currentCoroutineContext().ensureActive()
         var last = Problem.Network
         var attempted = false
@@ -201,10 +204,17 @@ class TunnelService : VpnService() {
                 attempted = true
                 val profile = try { repo.read(row) } catch (_: Exception) { return Problem.Profile }
                 var connectedAt: Long? = null
-                last = attempt(row, profile, settings) { connectedAt = SystemClock.elapsedRealtime() }
+                val active = connectivity.activeNetwork
+                if (active != network || origin == null) {
+                    network = active
+                    origin = if (active != null && isTraceServiceActive()) TraceOrigin.capture(applicationContext) else null
+                    currentCoroutineContext().ensureActive()
+                }
+                last = attempt(row, profile, settings, origin, network) { connectedAt = SystemClock.elapsedRealtime() }
                 currentCoroutineContext().ensureActive()
                 if (!permitted()) return Problem.Permission
                 val duration = connectedAt?.let { SystemClock.elapsedRealtime() - it } ?: 0L
+                if (connectedAt != null) origin = null
                 val recoverable = recovery.onFailure(row.id, last, duration)
                 if (!recoverable && last != Problem.Lost) return last
                 if (recoverable) publish(Status(Phase.Reconnecting, row.id, last))
@@ -218,7 +228,7 @@ class TunnelService : VpnService() {
         }
     }
 
-    private suspend fun attempt(row: Server, profile: Profile, settings: Settings, onVerified: () -> Unit): Problem {
+    private suspend fun attempt(row: Server, profile: Profile, settings: Settings, origin: OriginRecord?, network: android.net.Network?, onVerified: () -> Unit): Problem {
         val useAwg = settings.usesAwg(profile.awg)
         Session.note(if (useAwg) Stage.AWG else Stage.WG)
         Session.note(Stage.ResolveEndpoint)
@@ -233,6 +243,9 @@ class TunnelService : VpnService() {
             if (useAwg) RemoteAwg.bind(applicationContext) else WireGuardEngine(applicationContext)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
+        val underlay = getSystemService(android.net.ConnectivityManager::class.java).activeNetwork
+        val route = ConnectionRoute(origin.takeIf { network == underlay }, address, underlay)
+        var routeJob: Job? = null
         var exitCheck: Deferred<String?>? = null
         var exitIp: String? = null
         var nextExitCheck = 0L
@@ -289,8 +302,16 @@ class TunnelService : VpnService() {
                         }
                         publish(Status(Phase.Connected, row.id, counters = stats, seconds = elapsed / 1000,
                             speed = meter.sample(stats, elapsed), probe = probe,
-                            tunnelIp = profile.tunnelIp, exitIp = exitIp,
+                            tunnelIp = profile.tunnelIp, exitIp = exitIp, route = route,
                             tunnelEngine = if (useAwg) TraceTunnelEngine.AMNEZIAWG else TraceTunnelEngine.WIREGUARD))
+                        if (routeJob == null) {
+                            routeJob = CoroutineScope(currentCoroutineContext()).launch {
+                                // Let Android publish the new VPN network before selecting its underlay.
+                                delay(750)
+                                if (Session.current.value.route === route && isTraceServiceActive())
+                                    route.run(applicationContext)
+                            }
+                        }
                         delay(1000)
                     }
                 }
@@ -298,6 +319,7 @@ class TunnelService : VpnService() {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { return Session.fault(e) }
         finally {
+            routeJob?.cancel()
             exitCheck?.cancel()
             pending?.cancel()
             markTearingDown()
