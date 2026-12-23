@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -72,32 +73,30 @@ private fun ConfirmSwitch(current: Server, target: Server, dismiss: () -> Unit, 
 private fun TelegramImport(activity: MainActivity, enabled: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     var link by rememberSaveable { mutableStateOf(TelegramFeed.SAMPLE) }
-    OutlinedButton({ open = true }, Modifier.fillMaxWidth(), enabled = enabled) {
-        Icon(Icons.Default.Send, null)
+    OutlinedButton({ open = !open }, Modifier.fillMaxWidth(), enabled = enabled) {
+        Icon(Icons.AutoMirrored.Filled.Send, null)
         Spacer(Modifier.width(8.dp))
         Text(tr(R.string.tg_title))
     }
     if (open) {
         val valid = TelegramFeed.url(link) != null
-        AlertDialog(onDismissRequest = { open = false },
-            title = { Text(tr(R.string.tg_title)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        OutlinedTextField(link, { if (it.length <= 128) link = it }, Modifier.fillMaxWidth(),
-                            singleLine = true, label = { Text(tr(R.string.tg_link)) },
-                            trailingIcon = { IconButton({ link = "" }) { Icon(Icons.Default.Close, tr(R.string.clear)) } })
-                    }
-                    if (!valid) Text(tr(R.string.tg_invalid), color = MaterialTheme.colorScheme.error)
-                    Hint(tr(R.string.tg_limit))
-                    SettingNote(tr(R.string.tg_support))
-                }
-            },
-            confirmButton = { Button({
-                activity.subscribe(link)
-                open = false
-            }, enabled = enabled && valid) { Text(tr(R.string.tg_import)) } },
-            dismissButton = { TextButton({ open = false }) { Text(tr(R.string.cancel)) } })
+        Panel {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                OutlinedTextField(link, { if (it.length <= 128) link = it }, Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text(tr(R.string.tg_link)) },
+                    trailingIcon = { IconButton({ link = "" }) { Icon(Icons.Default.Close, tr(R.string.clear)) } })
+            }
+            if (!valid) Text(tr(R.string.tg_invalid), color = MaterialTheme.colorScheme.error)
+            SettingNote(tr(R.string.tg_limit))
+            SettingNote(tr(R.string.tg_support))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({
+                    activity.subscribe(link)
+                    open = false
+                }, Modifier.weight(1f), enabled = enabled && valid) { Text(tr(R.string.tg_import)) }
+                TextButton({ open = false }) { Text(tr(R.string.cancel)) }
+            }
+        }
     }
 }
 
