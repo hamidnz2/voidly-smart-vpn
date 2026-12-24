@@ -20,7 +20,8 @@ class ConnectionRoute internal constructor(
                 check(m.mode == TraceMode.DIRECT && (m.target == endpoint || m.status == TraceStatus.FAILED))
                 snapshots.value = m.copy(hops = m.hops.map { hop ->
                     val ip = hop.address
-                    if (ip == null || isAnycastAddress(ip)) hop.copy(location = null)
+                    if (ip == null || isAnycastAddress(ip) || ipScope(ip) != IpScope.PUBLIC)
+                        hop.copy(location = null)
                     else hop.copy(location = hop.location ?: locate(ip))
                 })
             }

@@ -208,6 +208,10 @@
     <string name="trace_globe_desc">Traceroute globe</string>
     <string name="trace_hop_list_title">All hops — tap for details</string>
     <string name="trace_anycast">Anycast — location unknown</string>
+    <string name="trace_private_ip">Private network address — no public location</string>
+    <string name="trace_shared_ip">Shared (CGNAT) address — no public location</string>
+    <string name="trace_local_ip">Local/reserved address — no public location</string>
+    <string name="route_real_hop">Real hop</string>
     <string name="trace_origin_line">Origin ≈ %1$s (pre-connect IP location, approximate, via Cloudflare)</string>
     <string name="trace_origin_unknown">Origin unknown</string>
     <string name="trace_current_location_line">Current location ≈ %1$s (approximate IP location while VPN is off, via Cloudflare)</string>

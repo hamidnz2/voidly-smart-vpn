@@ -98,6 +98,8 @@ internal object TraceGeo {
         // Anycast (1.1.1.1 etc.): country GeoIP points at a registration
         // centroid (e.g. Australia), not the answering node. Unknown.
         if (isAnycastAddress(address)) return null
+        // Private/CGNAT/local/reserved responders have no public location.
+        if (ipScope(address) != IpScope.PUBLIC) return null
         cities?.find(address)?.let { return it }
         val code = Countries.lookup(context, address, "") ?: return null
         return locateCountry(context, code)

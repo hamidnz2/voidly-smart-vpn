@@ -208,6 +208,10 @@
     <string name="trace_globe_desc">کره ردیابی مسیر</string>
     <string name="trace_hop_list_title">همه Hopها — برای جزئیات بزنید</string>
     <string name="trace_anycast">Anycast — موقعیت نامشخص</string>
+    <string name="trace_private_ip">آدرس شبکه خصوصی — موقعیت عمومی ندارد</string>
+    <string name="trace_shared_ip">آدرس اشتراکی (CGNAT) — موقعیت عمومی ندارد</string>
+    <string name="trace_local_ip">آدرس محلی/رزرو — موقعیت عمومی ندارد</string>
+    <string name="route_real_hop">گام واقعی</string>
     <string name="trace_origin_line">مبدأ ≈ %1$s (موقعیت IP پیش از اتصال، تقریبی، با Cloudflare)</string>
     <string name="trace_origin_unknown">مبدأ نامشخص</string>
     <string name="trace_current_location_line">موقعیت فعلی ≈ %1$s (موقعیت تقریبی IP در حالت خاموش بودن VPN، با Cloudflare)</string>

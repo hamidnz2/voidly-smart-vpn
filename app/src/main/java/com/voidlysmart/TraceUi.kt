@@ -981,7 +981,13 @@ private fun TraceHopRow(hop: TraceHop) {
                 Text(
                     if (isAnycastAddress(hop.address)) {
                         stringResource(R.string.trace_anycast)
-                    } else hop.location?.let { location ->
+                    } else when (ipScope(hop.address)) {
+                        IpScope.PRIVATE -> stringResource(R.string.trace_private_ip)
+                        IpScope.SHARED_CGNAT -> stringResource(R.string.trace_shared_ip)
+                        IpScope.LOCAL, IpScope.RESERVED ->
+                            stringResource(R.string.trace_local_ip)
+                        else -> null
+                    } ?: hop.location?.let { location ->
                         "≈ " + stringResource(
                             R.string.trace_location,
                             location.city,

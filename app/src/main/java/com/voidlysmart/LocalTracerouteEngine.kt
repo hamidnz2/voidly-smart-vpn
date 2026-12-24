@@ -306,6 +306,10 @@ class LocalTracerouteEngine(context: Context) {
                         observedAtEpochMillis = System.currentTimeMillis())
                     hops += hop
                     onHop(hop, selection.engine)
+                    // Do not always probe to hop 30 through a silent tail.
+                    if (TraceStopPolicy.silentRunExhausted(hops))
+                        return TraceMeasurement(mode, host, hops.toList(),
+                            TraceStatus.UNCONFIRMED, tunnelEngine = selection.engine)
                     if (SystemClock.elapsedRealtime() >= totalDeadlineElapsedMillis)
                         return failed(mode, host, TraceError.TIMEOUT, hops, selection.engine)
                     if (ttl < request.maxHops) {
@@ -323,6 +327,11 @@ class LocalTracerouteEngine(context: Context) {
                     observedAtEpochMillis = System.currentTimeMillis())
                 hops += hop
                 onHop(hop, selection.engine)
+                // Any ICMP answer from the target itself means it was
+                // reached, even when it is not a port-unreachable.
+                if (TraceStopPolicy.isDestination(parsed.address.hostAddress, targetAddress))
+                    return TraceMeasurement(mode, host, hops.toList(), TraceStatus.REACHED,
+                        tunnelEngine = selection.engine)
                 parsed.terminalStatus?.let { status ->
                     return TraceMeasurement(mode, host, hops.toList(), status,
                         tunnelEngine = selection.engine)

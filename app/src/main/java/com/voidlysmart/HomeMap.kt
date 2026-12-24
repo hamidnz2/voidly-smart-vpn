@@ -35,14 +35,23 @@ import kotlinx.coroutines.withContext
 import kotlin.math.*
 
 internal data class MapPoint(val index: Int, val place: TraceLocation)
-internal fun relativeLon(lon: Double, center: Double) = (lon - center + 540.0) % 360.0 - 180.0
+
+/** One land or water run of a cable-routed leg, in unwrapped lon/lat. */
+private data class CableRun(
+    val from: Pair<Double,Double>, val to: Pair<Double,Double>, val land: Boolean)
+
+private fun lerpLonLat(
+    a: Pair<Double,Double>, b: Pair<Double,Double>, t: Float
+) = (a.first + (b.first - a.first) * t) to (a.second + (b.second - a.second) * t)
 
 /** Refresh on default-network changes, only while the disconnected dashboard is visible. */
 @Composable
 private fun idleOrigin(): OriginRecord? {
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
-    val origin by produceState<OriginRecord?>(null, owner) {
+    // Seed from the last stored origin and keep it visible while a recapture
+    // runs or fails; only a successful capture replaces it.
+    val origin by produceState<OriginRecord?>(TraceOrigin.stored(context), owner) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             callbackFlow {
@@ -54,10 +63,12 @@ private fun idleOrigin(): OriginRecord? {
                 trySend(cm.activeNetwork)
                 awaitClose { if (registered) runCatching { cm.unregisterNetworkCallback(callback) } }
             }.distinctUntilChanged().collectLatest { network ->
-                value = null
-                if (network != null) value = withContext(Dispatchers.IO) {
-                    TraceGeo.warmUp(context)
-                    TraceOrigin.capture(context, network)
+                if (network != null) {
+                    val captured = withContext(Dispatchers.IO) {
+                        TraceGeo.warmUp(context)
+                        TraceOrigin.capture(context, network)
+                    }
+                    value = retainOrigin(value, captured)
                 }
             }
         }
@@ -97,6 +108,12 @@ private fun RouteLegend(modifier: Modifier) {
                 pathEffect=PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(),2.dp.toPx())))
         }
         Text(stringResource(R.string.route_water), color=Color.White, fontSize=11.sp, maxLines=1)
+        // Real geotraced reply hops are ringed dots; the line is estimated.
+        Canvas(Modifier.size(10.dp)) {
+            drawCircle(landGreen, size.minDimension/2)
+            drawCircle(Color.White, size.minDimension/2, style=Stroke(1.5.dp.toPx()))
+        }
+        Text(stringResource(R.string.route_real_hop), color=Color.White, fontSize=11.sp, maxLines=1)
     }
 }
 
@@ -105,7 +122,12 @@ private fun RouteLegend(modifier: Modifier) {
 internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark: Boolean, idle: Boolean = false) {
     val context = LocalContext.current.applicationContext
     val snapshot = route?.measurement?.collectAsStateWithLifecycle()?.value
-    val origin = if (idle) idleOrigin() else route?.origin
+    val capturedOrigin = if (idle) idleOrigin() else route?.origin
+    // A new tunnel attempt may start before its origin is known; keep the
+    // last known origin marker instead of letting it vanish between routes.
+    var lastOrigin by remember { mutableStateOf<OriginRecord?>(null) }
+    LaunchedEffect(capturedOrigin) { if (capturedOrigin != null) lastOrigin = capturedOrigin }
+    val origin = capturedOrigin ?: lastOrigin
     val rings by produceState<List<List<Pair<Double,Double>>>>(emptyList(), context) {
         value = withContext(Dispatchers.IO) {
             context.assets.open("countries110.txt").bufferedReader().use { parseLandRings(it.readText()) }
@@ -145,10 +167,40 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     val lonSpan by animateFloatAsState((x.max()-x.min()).toFloat(), tween(850), label="longitude span")
     val latSpan by animateFloatAsState((y.max()-y.min()).toFloat(), tween(850), label="latitude span")
     val surface = remember(rings) { RouteSurface(rings) }
+    val router = remember(rings) { CableRouter(rings) }
     val legs = remember(points, exit) {
         (points + listOfNotNull(exit?.let { MapPoint(Int.MAX_VALUE, it) })).zipWithNext()
     }
-    val parts = remember(surface, legs) { legs.map { (a,b) -> surface.spans(a.place,b.place) } }
+    // Cable-routed polylines (land corridor / submarine crossing), computed
+    // off the main thread. The previous value stays while a new route is
+    // computed, so the line never flashes back to a straight chord.
+    val routed by produceState<List<List<Pair<Double,Double>>>>(emptyList(), router, legs) {
+        if (legs.isNotEmpty()) value = withContext(Dispatchers.Default) {
+            legs.map { (a,b) -> router.route(a.place, b.place) }
+        }
+    }
+    // Each leg split into land/water runs along its routed polyline, using
+    // the same coastline intersection as before for honest coloring.
+    val parts = remember(surface, legs, routed) {
+        legs.mapIndexed { index, (a,b) ->
+            val polyline = routed.getOrNull(index)
+                ?: listOf(a.place.longitude to a.place.latitude,
+                    a.place.longitude + relativeLon(b.place.longitude, a.place.longitude) to b.place.latitude)
+            buildList {
+                for ((p,q) in polyline.zipWithNext()) {
+                    val from = TraceLocation("", p.second.coerceIn(-90.0,90.0), relativeLon(p.first,0.0))
+                    val to = TraceLocation("", q.second.coerceIn(-90.0,90.0), relativeLon(q.first,0.0))
+                    val spans = surface.spans(from, to)
+                    if (spans.isEmpty()) {
+                        add(CableRun(p, q, land=true))
+                    } else for (span in spans) {
+                        add(CableRun(
+                            lerpLonLat(p, q, span.start), lerpLonLat(p, q, span.end), span.land))
+                    }
+                }
+            }
+        }
+    }
     val reveal = remember(route) { Animatable(0f) }
     var previous by remember(route) { mutableStateOf(emptyList<Pair<MapPoint,MapPoint>>()) }
     LaunchedEffect(legs, surface) {
@@ -160,7 +212,7 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     val density = LocalDensity.current
     val legendHeight = with(density) { (30 * fontScale.coerceAtLeast(1f)).dp }
     val showLegend = parts.any { it.isNotEmpty() } && with(density) {
-        slot.height >= legendHeight.toPx() + 85.dp.toPx() && slot.width >= 240.dp.toPx()*fontScale
+        slot.height >= legendHeight.toPx() + 85.dp.toPx() && slot.width >= 330.dp.toPx()*fontScale
     }
     val inset = if (showLegend) with(density) { legendHeight.toPx() } else 0f
     Box(Modifier.fillMaxSize().testTag("geoBackground").drawWithCache {
@@ -215,37 +267,42 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
             legs.forEachIndexed { index, (a,b) ->
                 val shown = (progress-index).coerceIn(0f,1f)
                 if (shown == 0f) return@forEachIndexed
-                val from = point(a.place)
-                val to = point(b.place)
-                // Never draw a chord through the whole viewport when crossing the wrap seam.
-                if (abs(to.x-from.x) > 180*sx) return@forEachIndexed
                 val opacity = if (b.index > a.index+1) .65f else 1f
-                val spans = parts[index]
-                spans.forEach { span ->
-                    if (span.start >= shown) return@forEach
-                    val p = lerp(from,to,span.start)
-                    val q = lerp(from,to,min(span.end,shown))
-                    val ink = if (span.land) mint else sea
-                    val effect = if (span.land) null else dash
-                    drawLine(ink.copy(.13f*opacity),p,q,6.dp.toPx(),StrokeCap.Round,effect)
-                    drawLine(ink.copy(opacity),p,q,2.4.dp.toPx(),StrokeCap.Round,effect)
+                val runs = parts.getOrNull(index).orEmpty()
+                // Reveal by routed length, not by straight-line fraction.
+                val lengths = runs.map {
+                    (project(it.to.first, it.to.second) - project(it.from.first, it.from.second))
+                        .getDistance()
                 }
-                // A coast intersection is not a router or a verified landing station.
-                val distance = (to-from).getDistance()
-                val spacing = 9.dp.toPx()
-                var last = 0f
-                fun shore(t: Float) {
-                    if (t > shown || (t-last)*distance < spacing || (1-t)*distance < spacing) return
-                    val pos = lerp(from,to,t)
-                    drawCircle(Color.White,3.8.dp.toPx(),pos)
-                    drawCircle(Color(0xFF071C30),2.4.dp.toPx(),pos)
-                    last = t
-                }
-                for (span in spans) {
-                    if (span.start >= shown) break
-                    if (span.land || (span.end-span.start)*distance < spacing) continue
-                    shore(span.start)
-                    shore(span.end)
+                val total = lengths.sum()
+                if (total <= 0f) return@forEachIndexed
+                var remaining = total * shown
+                var travelled = 0f
+                var lastShore = -9.dp.toPx()
+                runs.forEachIndexed { runIndex, run ->
+                    if (remaining <= 0f) return@forEachIndexed
+                    val from = project(run.from.first, run.from.second)
+                    val to = project(run.to.first, run.to.second)
+                    // Never draw a chord through the whole viewport at the wrap seam.
+                    if (abs(to.x-from.x) > 180*sx) return@forEachIndexed
+                    val fraction = (remaining / lengths[runIndex]).coerceIn(0f,1f)
+                    val end = lerp(from, to, fraction)
+                    val ink = if (run.land) mint else sea
+                    val effect = if (run.land) null else dash
+                    drawLine(ink.copy(.13f*opacity),from,end,6.dp.toPx(),StrokeCap.Round,effect)
+                    drawLine(ink.copy(opacity),from,end,2.4.dp.toPx(),StrokeCap.Round,effect)
+                    // A coast crossing is not a router or a verified landing
+                    // station; mark it only where land meets a real sea run.
+                    val next = runs.getOrNull(runIndex+1)
+                    if (next != null && next.land != run.land && fraction == 1f &&
+                        travelled + lengths[runIndex] - lastShore >= 9.dp.toPx() &&
+                        total - travelled - lengths[runIndex] >= 9.dp.toPx()) {
+                        drawCircle(Color.White,3.8.dp.toPx(),to)
+                        drawCircle(Color(0xFF071C30),2.4.dp.toPx(),to)
+                        lastShore = travelled + lengths[runIndex]
+                    }
+                    remaining -= lengths[runIndex]
+                    travelled += lengths[runIndex]
                 }
             }
             fun dot(loc: TraceLocation, tint: Color, radius: Float) {
@@ -254,25 +311,76 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
                 drawCircle(tint,radius,pos)
                 drawCircle(if(radius > 4.dp.toPx()) ocean else Color.White,radius*.53f,pos)
             }
-            points.forEachIndexed { i, hop ->
-                if (hop.index > 0 && i <= progress) dot(hop.place,mint,3.5.dp.toPx())
+            // Real reply hops: ringed dots, clustered when they would overlap
+            // so nearby hops stay readable instead of hiding each other.
+            val hopPositions = points.mapIndexedNotNull { i, hop ->
+                if (hop.index > 0 && i <= progress) point(hop.place) else null
             }
-            fun marker(loc: TraceLocation, tint: Color, above: Boolean) {
+            val clusters = mutableListOf<Pair<Offset,Int>>()
+            for (pos in hopPositions) {
+                val near = clusters.indexOfFirst { (it.first-pos).getDistance() < 14.dp.toPx() }
+                if (near >= 0) {
+                    val (center,count) = clusters[near]
+                    clusters[near] = Offset(
+                        (center.x*count+pos.x)/(count+1), (center.y*count+pos.y)/(count+1)) to count+1
+                } else clusters.add(pos to 1)
+            }
+            for ((pos,count) in clusters) {
+                val radius = (3.5f + min(count-1,4)*0.8f).dp.toPx()
+                drawCircle(Brush.radialGradient(listOf(mint.copy(.65f),Color.Transparent),pos,radius*3),radius*3,pos)
+                drawCircle(mint,radius,pos)
+                drawCircle(Color.White,radius,style=Stroke(1.6.dp.toPx()))
+                if (count > 1) {
+                    val text = count.toString()
+                    val width = caption.measureText(text)
+                    drawContext.canvas.nativeCanvas.drawText(
+                        text, pos.x-width/2, pos.y-caption.ascent()/2, caption)
+                }
+            }
+            // Full city names, wrapped instead of truncated.
+            fun labelLines(name: String): List<String> {
+                val maxWidth = size.width * 0.44f
+                if (caption.measureText(name) <= maxWidth) return listOf(name)
+                val lines = mutableListOf<String>()
+                var current = ""
+                for (word in name.split(' ')) {
+                    val candidate = if (current.isEmpty()) word else "$current $word"
+                    if (caption.measureText(candidate) <= maxWidth || current.isEmpty()) {
+                        current = candidate
+                    } else { lines.add(current); current = word }
+                }
+                if (current.isNotEmpty()) lines.add(current)
+                return lines
+            }
+            fun marker(loc: TraceLocation, tint: Color, above: Boolean, extra: Float = 0f) {
                 dot(loc,tint,6.dp.toPx())
                 val pos = point(loc)
                 if (pos.x !in 0f..size.width) return
-                val name = loc.city.take(26)
-                val width = caption.measureText(name)
+                val lines = labelLines(loc.city)
+                val width = lines.maxOf { caption.measureText(it) }
+                val lineHeight = caption.descent() - caption.ascent()
                 val left = (pos.x-width/2).coerceIn(8.dp.toPx(),max(8.dp.toPx(),size.width-width-8.dp.toPx()))
-                val baseline = pos.y + if(above) -11.dp.toPx() else 22.dp.toPx()
+                val firstBaseline = pos.y + if (above) {
+                    -11.dp.toPx() - extra - (lines.size-1)*lineHeight
+                } else 22.dp.toPx() + extra
                 val pad = 4.dp.toPx()
                 drawContext.canvas.nativeCanvas.apply {
-                    drawRoundRect(left-pad,baseline+caption.ascent()-pad/2,left+width+pad,baseline+caption.descent()+pad/2,pad,pad,labelBg)
-                    drawText(name,left,baseline,caption)
+                    drawRoundRect(left-pad,firstBaseline+caption.ascent()-pad/2,
+                        left+width+pad,firstBaseline+(lines.size-1)*lineHeight+caption.descent()+pad/2,
+                        pad,pad,labelBg)
+                    lines.forEachIndexed { i, line ->
+                        drawText(line,left+(width-caption.measureText(line))/2,
+                            firstBaseline+i*lineHeight,caption)
+                    }
                 }
             }
-            points.firstOrNull { it.index==0 }?.let { marker(it.place,Color(0xFFB77AFF),false) }
-            exit?.let { marker(it,Color(0xFFFFB342),true) }
+            val originPoint = points.firstOrNull { it.index==0 }?.place
+            val exitPoint = exit
+            // Keep origin/exit labels apart when the markers are close.
+            val labelClash = originPoint != null && exitPoint != null &&
+                (point(originPoint)-point(exitPoint)).getDistance() < 90.dp.toPx()
+            originPoint?.let { marker(it,Color(0xFFB77AFF),false,if (labelClash) 16.dp.toPx() else 0f) }
+            exitPoint?.let { marker(it,Color(0xFFFFB342),true,if (labelClash) 16.dp.toPx() else 0f) }
         }
     }) {
         if (showLegend) {
