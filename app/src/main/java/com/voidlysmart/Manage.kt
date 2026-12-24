@@ -127,7 +127,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     }
     var search by rememberSaveable { mutableStateOf("") }
     var favorites by rememberSaveable { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<Server?>(null) }
+    var removing by remember(status.id, status.busy) { mutableStateOf<Server?>(null) }
     var sharing by remember { mutableStateOf<Pair<Server, ShareFormat>?>(null) }
     var qr by remember { mutableStateOf<Server?>(null) }
     var displayQr by remember { mutableStateOf(false) }
@@ -139,17 +139,21 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
         (!favorites || row.favorite) && (row.label.contains(search.trim(), true) ||
             row.voidlyRegion.orEmpty().contains(search.trim(), true))
     }
-    var selecting by remember(enabled, favorites) { mutableStateOf(false) }
-    var marked by remember(selecting) { mutableStateOf(emptySet<String>()) }
+    val removable = shown.filter { !working && status.canRemove(it.id) }.mapTo(mutableSetOf()) { it.id }
+    var selecting by remember(enabled, favorites, status.id, working) { mutableStateOf(false) }
+    var marked by remember(selecting, status.id) { mutableStateOf(emptySet<String>()) }
     var confirm by remember(selecting) { mutableStateOf(false) }
-    fun mark(id: String) { marked = if (id in marked) marked - id else marked + id }
+    fun mark(id: String) {
+        if (id in removable) marked = if (id in marked) marked - id else marked + id
+    }
+    val canDelete = marked.isNotEmpty() && removable.containsAll(marked)
     BackHandler(selecting) { selecting = false }
     if (selecting) {
         androidx.compose.material3.Surface {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextButton({ selecting = false }) { Text(tr(R.string.cancel)) }
-                TextButton({ marked = shown.map { it.id }.toSet() }) { Text(tr(R.string.select_all)) }
-                TextButton({ confirm = true }, enabled = marked.isNotEmpty()) {
+                TextButton({ marked = removable }, enabled = removable.isNotEmpty()) { Text(tr(R.string.select_all)) }
+                TextButton({ confirm = true }, enabled = canDelete) {
                     Text(tr(R.string.remove) + " (" + marked.size + ")", color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -164,7 +168,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                     app.change { if (it.selected in ids) it.copy(selected = "") else it }
                     0
                 }
-            }) { Text(tr(R.string.remove)) } },
+            }, enabled = canDelete) { Text(tr(R.string.remove)) } },
             dismissButton = { TextButton({ confirm = false }) { Text(tr(R.string.cancel)) } })
     }
     LazyColumn(Modifier.padding(top = if (selecting) 56.dp else 0.dp), contentPadding = PaddingValues(12.dp),
@@ -205,7 +209,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                 }, enabled = enabled) { Text(tr(R.string.pick_best)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FilterChip(favorites, { favorites = !favorites }, { Text(tr(R.string.favorites)) })
-                    TextButton({ selecting = true }, enabled = enabled && shown.isNotEmpty()) { Text(tr(R.string.multi)) }
+                    TextButton({ selecting = true }, enabled = removable.isNotEmpty()) { Text(tr(R.string.multi)) }
                 }
                 Hint(tr(R.string.latency_note))
             }
@@ -235,8 +239,9 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         }
                     }
                     if (selecting) {
-                        val ids = members.map { it.id }.toSet()
-                        Checkbox(marked.containsAll(ids), { marked = if (it) marked + ids else marked - ids })
+                        val ids = members.map { it.id }.intersect(removable)
+                        Checkbox(ids.isNotEmpty() && marked.containsAll(ids),
+                            { marked = if (it) marked + ids else marked - ids }, enabled = ids.isNotEmpty())
                     } else if (members.first().source != null) IconButton({ naming = group }) {
                         Icon(Icons.Default.Edit, tr(R.string.name_feed))
                     }
@@ -248,7 +253,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
                     border = if (chosen) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        if (selecting) Checkbox(row.id in marked, { mark(row.id) })
+                        if (selecting) Checkbox(row.id in marked, { mark(row.id) }, enabled = row.id in removable)
                         else IconButton(onClick = { ops.run { repo.dao.star(row.id); 0 } }) {
                             Icon(Icons.Default.Star, tr(R.string.star),
                                 tint = if (row.favorite) Color(0xFFEEA42C) else MaterialTheme.colorScheme.outline.copy(.45f))
@@ -286,7 +291,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                                     }
                                 }
                                 DropdownMenuItem({ Text(tr(R.string.export)) }, { menu = false; activity.export(row.id) })
-                                DropdownMenuItem({ Text(tr(R.string.remove)) }, { menu = false; removing = row }, enabled = enabled)
+                                DropdownMenuItem({ Text(tr(R.string.remove)) }, { menu = false; removing = row }, enabled = row.id in removable)
                             }
                         }
                     }
@@ -339,7 +344,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                         app.change { if (it.selected == row.id) it.copy(selected = "") else it }
                     0
                 }
-            }, enabled = enabled && rows.any { it.id == row.id }) { Text(tr(R.string.remove)) } },
+            }, enabled = row.id in removable) { Text(tr(R.string.remove)) } },
             dismissButton = { TextButton({ removing = null }) { Text(tr(R.string.cancel)) } })
     }
 }

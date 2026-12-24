@@ -166,9 +166,12 @@ class Repository(
 
     suspend fun removeSelected(ids: Set<String>) = lock.withLock {
         db.withTransaction {
+            // The active attempt can change while a confirmation or a database write is pending.
+            check(ids.all(Session.current.value::canRemove))
             val sources = ids.mapNotNull { dao.get(it)?.source }.toSet()
             ids.forEach { dao.delete(it) }
             sources.filter { dao.bySource(it).isEmpty() }.forEach { dao.deleteFeed(it) }
+            check(ids.all(Session.current.value::canRemove))
         }
     }
 

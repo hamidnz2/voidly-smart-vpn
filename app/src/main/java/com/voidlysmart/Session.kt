@@ -42,6 +42,8 @@ data class Status(
     fun canSwitch(from: String?, target: String?) =
         switchable && id == from && !target.isNullOrBlank() && target != id
 
+    fun canRemove(profileId: String) = !busy || (switchable && id != profileId)
+
     val busy get() = phase != Phase.Failed && phase != Phase.Disconnected
 }
 enum class Stage { WG, AWG, ResolveEndpoint, DnsConfigured, WaitHandshake, HandshakeVerified, Retry, NetworkChanged, Route }

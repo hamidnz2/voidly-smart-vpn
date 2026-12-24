@@ -250,6 +250,8 @@ class TunnelService : VpnService() {
                 if (row.awg && !settings.allowsAwg) continue
                 if (attempted) {
                     publish(Status(Phase.Reconnecting, row.id, last))
+                    // A queued failover candidate may have been removed since the list was read.
+                    if (repo.dao.get(row.id) == null) continue
                     Session.note(Stage.Retry, backoff + 1200, ++retries)
                     backoff = 0
                     delay(1200)

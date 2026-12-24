@@ -15,6 +15,30 @@ import javax.crypto.KeyGenerator
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class RepositoryTest {
+    @Test fun deletingOtherProfilesKeepsLiveTunnelAndRejectsStaleSelections() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDb::class.java).build()
+        try {
+            val repo = Repository(db, fetch = { listOf(profile(), profile(), profile()).joinToString("\n") },
+                seal = { _, value -> value.toByteArray() }, open = { _, bytes -> bytes.decodeToString() })
+            val (active, second, third) = repo.subscribe("https://example.test/servers")
+            val group = requireNotNull(active.source)
+            for (phase in listOf(Phase.Connecting, Phase.Reconnecting, Phase.Connected)) {
+                Session.publish(Status(phase, active.id))
+                check(runCatching { repo.remove(active) }.isFailure)
+                check(runCatching { repo.removeSelected(setOf(active.id, second.id)) }.isFailure)
+                assertEquals(3, repo.dao.bySource(group).size)
+            }
+            repo.remove(second)
+            repo.removeSelected(setOf(third.id))
+            assertEquals(active.id, repo.dao.bySource(group).single().id)
+            assertNotNull(repo.dao.feed(group))
+            assertEquals(Phase.Connected, Session.current.value.phase)
+        } finally {
+            Session.publish(Status())
+            db.close()
+        }
+    }
+
     @Test fun removingOneMemberLeavesOtherProfilesAndSubscriptionIntact() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDb::class.java).build()
         try {

@@ -127,6 +127,25 @@ class ScreenTest {
         ui.onNodeWithText("Cancel").performClick()
     }
 
+    @Test fun selectAllSkipsConnectedProfile() {
+        val dao = ui.activity.app.repository.dao
+        val rows = listOf("active", "other", "spare").map { Server(it, it, byteArrayOf(), false) }
+        kotlinx.coroutines.runBlocking { dao.save(rows) }
+        try {
+            ui.runOnIdle { Session.publish(Status(Phase.Connected, "active")) }
+            ui.onNodeWithText("Servers").performClick()
+            ui.waitUntil(5000) { ui.onAllNodesWithText("Select multiple").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText("Select multiple").performScrollTo().performClick()
+            ui.onNodeWithText("Select all").performClick()
+            ui.onNodeWithText("Remove (2)").assertIsEnabled()
+            ui.onNodeWithText("active").assertIsNotEnabled()
+            ui.onNodeWithText("other").assertIsEnabled()
+        } finally {
+            ui.runOnIdle { Session.publish(Status()) }
+            kotlinx.coroutines.runBlocking { rows.forEach { dao.delete(it.id) } }
+        }
+    }
+
     @Test fun cancellingServerSwitchKeepsCurrentSession() {
         val dao = ui.activity.app.repository.dao
         val current = Server("syd", "Sydney 01", byteArrayOf(), false)
