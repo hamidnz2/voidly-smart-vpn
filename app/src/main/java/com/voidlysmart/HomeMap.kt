@@ -179,8 +179,13 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     val latSpan by animateFloatAsState((y.max()-y.min()).toFloat(), tween(850), label="latitude span")
     val surface = remember(rings) { RouteSurface(rings) }
     val router = remember(rings) { CableRouter(rings) }
-    val legs = remember(points, exit) {
-        (points + listOfNotNull(exit?.let { MapPoint(Int.MAX_VALUE, it) })).zipWithNext()
+    // One stable estimated cable leg, origin -> exit. Real hops are
+    // markers only: routing through each arriving hop reshaped (redrew)
+    // the whole path every time the trace grew.
+    val legs = remember(origin, exit) {
+        val from = origin?.let { MapPoint(0, TraceLocation(it.city ?: it.country, it.latitude, it.longitude)) }
+        val to = exit?.let { MapPoint(Int.MAX_VALUE, it) }
+        if (from != null && to != null) listOf(from to to) else emptyList()
     }
     // Cable-routed polylines (land corridor / submarine crossing), computed
     // off the main thread and tagged with the legs they belong to. A leg
