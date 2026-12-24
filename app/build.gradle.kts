@@ -38,6 +38,18 @@ android {
             manifestPlaceholders["appLabel"] = "Voidly Preview"
         }
     }
+    // Fixed Preview signing key (-PpreviewKeystore=/path, password in
+    // VOIDLY_PREVIEW_KS_PASS): the default debug keystore is regenerated
+    // per build machine, which made every Preview update uninstall-first.
+    providers.gradleProperty("previewKeystore").orNull?.let { ks ->
+        signingConfigs.create("preview") {
+            storeFile = file(ks)
+            storePassword = System.getenv("VOIDLY_PREVIEW_KS_PASS")
+            keyAlias = "voidly-preview"
+            keyPassword = System.getenv("VOIDLY_PREVIEW_KS_PASS")
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("preview")
+    }
     providers.gradleProperty("cityAssets").orNull?.let { dir ->
         sourceSets.getByName("main").assets.srcDir(file(dir))
     }
