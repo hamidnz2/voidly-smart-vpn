@@ -52,16 +52,25 @@ class HandshakeTest {
                     """.trimIndent()
                     val row = repo.add(profile, "CI").single()
                     val next = repo.add(profile, "Second profile").single()
+                    // An unused local port keeps the initial profile from ever handshaking.
+                    val stalled = repo.add(profile.replace(":50128", ":50127"), "No listener").single()
                     try {
-                        app.change { Settings(selected = row.id, awg = useAwg, reconnect = false,
+                        app.change { Settings(selected = stalled.id, awg = useAwg, reconnect = true,
                             engine = if (useAwg) EngineMode.AmneziaWG else EngineMode.WireGuard,
                             mode = Split.Include, apps = setOf(app.packageName)) }
                         app.startForegroundService(service)
+                        val pending = if (useAwg) Phase.Reconnecting else Phase.Connecting
+                        withTimeout(45000) {
+                            Session.current.first { it.phase == pending && it.id == stalled.id }
+                        }
+                        app.startService(Intent(service).setAction(TunnelService.SWITCH)
+                            .putExtra("from", stalled.id).putExtra("target", row.id))
                         val result = withTimeout(35000) {
                             Session.current.first { it.phase == Phase.Failed || it.phase == Phase.Connected }
                         }
                         assertEquals("$engine session ${result.problem} ${Session.lastFault.orEmpty()}",
                             Phase.Connected, result.phase)
+                        assertEquals(row.id, result.id)
                         assertTrue(result.counters!!.handshake > 0)
                         val route = requireNotNull(result.route)
                         assertEquals("10.0.2.2", route.endpoint)
@@ -105,6 +114,7 @@ class HandshakeTest {
                         withTimeout(10000) { Session.current.first { !it.busy } }
                         repo.remove(row)
                         repo.remove(next)
+                        repo.remove(stalled)
                         delay(1500)
                     }
                     assertEquals(Phase.Disconnected, Session.current.value.phase)

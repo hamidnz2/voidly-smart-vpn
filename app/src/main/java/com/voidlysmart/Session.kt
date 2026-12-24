@@ -36,6 +36,12 @@ data class Status(
     val tunnelEngine: TraceTunnelEngine? = null,
     val route: ConnectionRoute? = null
 ) {
+    val switchable get() = !id.isNullOrBlank() &&
+        (phase == Phase.Connecting || phase == Phase.Reconnecting || phase == Phase.Connected)
+
+    fun canSwitch(from: String?, target: String?) =
+        switchable && id == from && !target.isNullOrBlank() && target != id
+
     val busy get() = phase != Phase.Failed && phase != Phase.Disconnected
 }
 enum class Stage { WG, AWG, ResolveEndpoint, DnsConfigured, WaitHandshake, HandshakeVerified, Retry, NetworkChanged, Route }

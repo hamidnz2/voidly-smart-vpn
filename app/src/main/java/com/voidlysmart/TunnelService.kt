@@ -91,8 +91,9 @@ class TunnelService : VpnService() {
         if (intent?.action == SWITCH) {
             val current = Session.current.value
             val target = intent.getStringExtra("target")
-            if (!stopping && running?.isActive == true && current.phase == Phase.Connected &&
-                current.id == intent.getStringExtra("from") && !target.isNullOrBlank() && target != current.id) {
+            if (!stopping && running?.isActive == true && current.canSwitch(
+                    intent.getStringExtra("from"), target
+                )) {
                 switchTo = target
                 markStopping()
                 Session.publish(Status(Phase.Disconnecting, current.id))

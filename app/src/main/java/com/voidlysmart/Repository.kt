@@ -172,14 +172,8 @@ class Repository(
         }
     }
 
-    suspend fun remove(row: Server) = lock.withLock {
-        db.withTransaction {
-            if (row.source != null) {
-                dao.bySource(row.source).forEach { dao.delete(it.id) }
-                dao.deleteFeed(row.source)
-            } else dao.delete(row.id)
-        }
-    }
+    // A row action must never expand to its entire subscription.
+    suspend fun remove(row: Server) = removeSelected(setOf(row.id))
 
     suspend fun measure(onResolved: (Server, InetAddress) -> Unit = { _, _ -> }) = coroutineScope {
         dao.observe().first().chunked(4).forEach { group ->

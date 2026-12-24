@@ -133,14 +133,17 @@ class ScreenTest {
         val other = Server("par", "Paris 02", byteArrayOf(), false)
         kotlinx.coroutines.runBlocking { dao.save(listOf(current, other)) }
         try {
-            ui.runOnIdle { Session.publish(Status(Phase.Connected, current.id)) }
+            ui.runOnIdle { Session.publish(Status(Phase.Connecting, current.id)) }
             ui.onNodeWithText("Servers").performClick()
             ui.waitUntil(5000) { ui.onAllNodesWithText(other.label).fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithText(other.label).performScrollTo().performClick()
-            ui.onNodeWithText("Switch and connect").assertExists()
-            ui.onNodeWithText("Cancel").performClick()
-            ui.onNodeWithText("Change server?").assertDoesNotExist()
-            check(Session.current.value.id == current.id && Session.current.value.phase == Phase.Connected)
+            for (phase in listOf(Phase.Connecting, Phase.Reconnecting, Phase.Connected)) {
+                ui.runOnIdle { Session.publish(Status(phase, current.id)) }
+                ui.onNodeWithText(other.label).performScrollTo().performClick()
+                ui.onNodeWithText("Switch and connect").assertIsEnabled()
+                ui.onNodeWithText("Cancel").performClick()
+                ui.onNodeWithText("Change server?").assertDoesNotExist()
+                check(Session.current.value.id == current.id && Session.current.value.phase == phase)
+            }
         } finally {
             ui.runOnIdle { Session.publish(Status()) }
             kotlinx.coroutines.runBlocking { dao.delete(current.id); dao.delete(other.id) }

@@ -15,6 +15,31 @@ import javax.crypto.KeyGenerator
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class RepositoryTest {
+    @Test fun removingOneMemberLeavesOtherProfilesAndSubscriptionIntact() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDb::class.java).build()
+        try {
+            val config = profile() + "\n" + profile()
+            val channel = channelPost(1, wgLink(randomKey())) + channelPost(2, wgLink(randomKey()))
+            val repo = Repository(db, fetch = { if (it.contains("t.me/")) channel else config },
+                seal = { _, value -> value.toByteArray() }, open = { _, bytes -> bytes.decodeToString() })
+            for (url in listOf("https://example.test/servers", TelegramFeed.SAMPLE)) {
+                val (first, other) = repo.subscribe(url)
+                val group = requireNotNull(first.source)
+                repo.dao.star(other.id)
+                repo.remove(first)
+                repo.remove(first)
+                assertNull(repo.dao.get(first.id))
+                assertNotNull(repo.dao.feed(group))
+                val remaining = repo.dao.bySource(group).single()
+                assertEquals(other.id, remaining.id)
+                assertTrue(remaining.favorite)
+                assertArrayEquals(other.secret, remaining.secret)
+                repo.remove(other)
+                assertNull(repo.dao.feed(group))
+            }
+        } finally { db.close() }
+    }
+
     @Test fun channelRefreshIsOneRequestAndNeverAccumulatesDuplicates() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDb::class.java).build()
         try {

@@ -109,14 +109,14 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     val stale by remember { repo.dao.stale() }.collectAsStateWithLifecycle(emptyList())
     val working by ops.working.collectAsStateWithLifecycle()
     val status by Session.current.collectAsStateWithLifecycle()
-    val active = rows.firstOrNull { it.id == status.id && status.phase == Phase.Connected }
-    var requested by remember(status.id, status.phase) { mutableStateOf<String?>(null) }
+    val active = rows.firstOrNull { it.id == status.id && status.switchable }
+    var requested by remember(active?.id) { mutableStateOf<String?>(null) }
     val target = rows.firstOrNull { it.id == requested }
     if (active != null && target != null) {
         ConfirmSwitch(active, target, { requested = null }) {
             requested = null
             if (target.awg && !app.settings.value.allowsAwg) ops.notices.trySend(R.string.disabled_awg)
-            else if (!working && Session.current.value.id == active.id && Session.current.value.phase == Phase.Connected) {
+            else if (!working && Session.current.value.canSwitch(active.id, target.id)) {
                 try {
                     activity.startService(android.content.Intent(activity, TunnelService::class.java)
                         .setAction(TunnelService.SWITCH).putExtra("from", active.id).putExtra("target", target.id))
@@ -171,7 +171,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (!selecting) item {
             DownloadAll(activity, enabled)
-            TelegramImport(activity, !working && (enabled || active != null))
+            TelegramImport(activity, !working && (enabled || status.phase == Phase.Connected))
             OutlinedButton(onClick = add, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, null)
                 Text(tr(R.string.add))
@@ -230,7 +230,7 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
                     if (!selecting && group.startsWith("tg_")) {
                         IconButton({
                             ops.run { if (repo.refresh(group)) R.string.refreshed else R.string.tg_failed }
-                        }, enabled = !working && (enabled || active != null)) {
+                        }, enabled = !working && (enabled || status.phase == Phase.Connected)) {
                             Icon(Icons.Default.Refresh, tr(R.string.tg_refresh), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -320,17 +320,26 @@ fun Servers(activity: MainActivity, rows: List<Server>, selected: String?, enabl
     }
     removing?.let { row ->
         AlertDialog(onDismissRequest = { removing = null }, title = { Text(tr(R.string.remove)) },
-            text = { Text(tr(if (row.source != null) R.string.remove_feed else R.string.remove_note)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(row.label, fontWeight = FontWeight.Bold)
+                    Text(serverLocation(row))
+                    Text(tr(when {
+                        row.source == null -> R.string.remove_note
+                        rows.any { it.source == row.source && it.id != row.id } -> R.string.remove_member
+                        else -> R.string.remove_last
+                    }))
+                }
+            },
             confirmButton = { TextButton({
                 removing = null
                 ops.run {
                     repo.remove(row)
-                    val selectedId = app.settings.value.selected
-                    if (repo.dao.get(selectedId) == null)
-                        app.change { if (it.selected == selectedId) it.copy(selected = "") else it }
+                    if (app.settings.value.selected == row.id)
+                        app.change { if (it.selected == row.id) it.copy(selected = "") else it }
                     0
                 }
-            }) { Text(tr(R.string.remove)) } },
+            }, enabled = enabled && rows.any { it.id == row.id }) { Text(tr(R.string.remove)) } },
             dismissButton = { TextButton({ removing = null }) { Text(tr(R.string.cancel)) } })
     }
 }

@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OriginSwitchTest {
+    @Test fun onlySwitchCurrentLiveAttemptToAnotherProfile() {
+        for (phase in Phase.entries) {
+            val state = Status(phase, "first")
+            assertEquals(phase in listOf(Phase.Connecting, Phase.Reconnecting, Phase.Connected),
+                state.canSwitch("first", "second"))
+            assertFalse(state.canSwitch("old", "second"))
+            assertFalse(state.canSwitch("first", "first"))
+            assertFalse(state.canSwitch("first", ""))
+            assertFalse(state.canSwitch("first", null))
+        }
+    }
+
     @Test fun previousSydneyExitCannotOverrideIranianNetwork() {
         val sydney = TraceLocation("Sydney", -33.87, 151.21, granularity = TraceLocationGranularity.CITY)
         assertNull(originCity("IR", "AU", sydney))

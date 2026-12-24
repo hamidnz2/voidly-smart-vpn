@@ -72,7 +72,8 @@
     <string name="more">Profile options</string>
     <string name="remove">Remove</string>
     <string name="remove_note">Remove this profile from this device?</string>
-    <string name="remove_feed">Remove this subscription and all its profiles?</string>
+    <string name="remove_member">Remove only this profile? Refreshing the subscription may bring it back.</string>
+    <string name="remove_last">This is the last profile. Removing it also removes the empty subscription. Continue?</string>
     <string name="export">Encrypted export</string>
     <string name="restore">Restore backup</string>
     <string name="passphrase">Passphrase, 12 or more characters</string>
@@ -95,7 +96,7 @@
     <string name="advanced_options">Advanced</string>
     <string name="application_options">Application</string>
     <string name="display_options">Display</string>
-    <string name="switch_warning">Switching briefly interrupts the VPN.</string>
+    <string name="switch_warning">The current connection or attempt will stop before the new profile starts.</string>
     <string name="apps">Separate apps</string>
     <string name="all">Disabled · All apps use VPN</string>
     <string name="include">Include · Only selected apps use VPN</string>

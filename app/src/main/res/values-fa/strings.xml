@@ -72,7 +72,8 @@
     <string name="more">گزینه‌های پیکربندی</string>
     <string name="remove">حذف</string>
     <string name="remove_note">این پیکربندی از دستگاه حذف شود؟</string>
-    <string name="remove_feed">این اشتراک و همهٔ پیکربندی‌های آن حذف شوند؟</string>
+    <string name="remove_member">فقط همین کانفیگ حذف شود؟ با به‌روزرسانی اشتراک ممکن است دوباره اضافه شود.</string>
+    <string name="remove_last">این آخرین کانفیگ این اشتراک است. با حذف آن، اشتراک خالی هم حذف می‌شود. ادامه می‌دهید؟</string>
     <string name="export">خروجی رمزگذاری‌شده</string>
     <string name="restore">بازیابی نسخهٔ پشتیبان</string>
     <string name="passphrase">گذرواژه، حداقل ۱۲ نویسه</string>
@@ -95,7 +96,7 @@
     <string name="advanced_options">پیشرفته</string>
     <string name="application_options">برنامه</string>
     <string name="display_options">ظاهر</string>
-    <string name="switch_warning">هنگام تعویض سرور، اتصال VPN لحظه‌ای قطع می‌شود.</string>
+    <string name="switch_warning">قبل از شروع اتصال جدید، اتصال یا تلاش فعلی متوقف می‌شود.</string>
     <string name="apps">تفکیک برنامه‌ها</string>
     <string name="all">غیرفعال · همهٔ برنامه‌ها از VPN استفاده کنند</string>
     <string name="include">شامل · فقط برنامه‌های انتخابی از VPN استفاده کنند</string>
