@@ -313,8 +313,9 @@ class TraceOriginAnycastTest {
     }
 
     @Test fun originStoreRoundTripAndFallback() {
-        val record = OriginRecord("IR", 32.42, 53.68, 123456L)
+        val record = OriginRecord("IR", 35.69, 51.39, 123456L, "Tehran")
         assertEquals(record, decodeOrigin(encodeOrigin(record)))
+        assertEquals(OriginRecord("IR", 32.0, 53.0, 1L), decodeOrigin("IR|32.0|53.0|1"))
         assertEquals(null, decodeOrigin(null))
         assertEquals(null, decodeOrigin("garbage"))
         assertEquals(null, decodeOrigin("IR|999|53|1"))

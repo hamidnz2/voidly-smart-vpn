@@ -45,17 +45,18 @@ internal fun parseCloudflareTrace(text: String): Pair<String, String>? {
 }
 
 internal fun encodeOrigin(record: OriginRecord): String =
-    listOf(record.country, record.latitude, record.longitude, record.capturedAtMillis)
+    listOf(record.country, record.latitude, record.longitude, record.capturedAtMillis,
+        record.city?.replace('|', ' ') ?: "")
         .joinToString("|")
 
 internal fun decodeOrigin(text: String?): OriginRecord? {
     val parts = text?.split('|') ?: return null
-    if (parts.size != 4) return null
+    if (parts.size !in 4..5) return null
     val lat = parts[1].toDoubleOrNull() ?: return null
     val lon = parts[2].toDoubleOrNull() ?: return null
     val at = parts[3].toLongOrNull() ?: return null
     if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
-    return OriginRecord(parts[0], lat, lon, at)
+    return OriginRecord(parts[0], lat, lon, at, parts.getOrNull(4)?.takeIf { it.isNotBlank() })
 }
 
 internal fun ConnectivityManager.directNetwork(): Network? {
