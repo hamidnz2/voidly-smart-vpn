@@ -4,7 +4,7 @@
 
 An independent Android client by **hamidnz2** for WireGuard and AmneziaWG. Manage subscriptions, view server countries offline, choose which apps use the VPN and inspect handshake events in English or Persian. This project has no official affiliation with Voidly or Amnezia.
 
-## Android preview
+## Version 0.6.6
 
 - Tap **Connect** with an empty library to request Voidly profiles. The first valid profile starts the Android permission flow while the remaining profiles download. Cancel the batch to stop fetching additional regions. **Servers** has manual downloads and search. New installations default to AmneziaWG. Existing engine preferences are preserved.
 - Home displays the public exit IP when available, transfer totals, elapsed time and the last 30 speed samples. Tap the public address to copy it. Activity displays the tunnel address locally. Reports omit addresses, profile names, credentials and keys.
@@ -19,7 +19,7 @@ An independent Android client by **hamidnz2** for WireGuard and AmneziaWG. Manag
 - Use the engine dropdown, tap the appearance button to cycle themes, or turn off connection details in notifications. Android retains its basic VPN service notice.
 - If an update check fails over VPN, you can retry directly. This shares your network IP with GitHub for that check and download.
 
-## Choose an installer
+## Choose an installer for the published v0.6.5 release
 
 [**Universal APK for Android 7.0 and newer**](https://github.com/hamidnz2/voidly-smart-vpn/releases/download/v0.6.5/Voidly-Smart-VPN-v0.6.5-universal-android7plus.apk) is the safest choice if you are unsure about your CPU. Install just one file. ARMv7 and ARMv8 refer to CPU architectures. Android 7 and 8 refer to the operating system.
 

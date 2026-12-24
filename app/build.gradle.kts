@@ -13,8 +13,8 @@ android {
         manifestPlaceholders["appLabel"] = "@string/app_name"
         minSdk = if (providers.gradleProperty("android8").isPresent) 26 else 24
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.6.5"
+        versionCode = 16
+        versionName = "0.6.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     externalNativeBuild {
@@ -39,7 +39,7 @@ android {
         }
     }
     providers.gradleProperty("cityAssets").orNull?.let { dir ->
-        sourceSets.getByName("debug").assets.srcDir(file(dir))
+        sourceSets.getByName("main").assets.srcDir(file(dir))
     }
     bundle.language.enableSplit = false
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
