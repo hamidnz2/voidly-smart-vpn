@@ -212,7 +212,7 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     val density = LocalDensity.current
     val legendHeight = with(density) { (30 * fontScale.coerceAtLeast(1f)).dp }
     val showLegend = parts.any { it.isNotEmpty() } && with(density) {
-        slot.height >= legendHeight.toPx() + 85.dp.toPx() && slot.width >= 330.dp.toPx()*fontScale
+        slot.height >= legendHeight.toPx() + 85.dp.toPx() && slot.width >= 300.dp.toPx()*fontScale
     }
     val inset = if (showLegend) with(density) { legendHeight.toPx() } else 0f
     Box(Modifier.fillMaxSize().testTag("geoBackground").drawWithCache {

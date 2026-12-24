@@ -244,13 +244,14 @@ class ScreenTest {
     }
 
     @Test fun estimatedLegendNeedsMappedLocationsAndClearsWithSession() {
-        val route = ConnectionRoute(OriginRecord("IR", 35.7, 51.4, 1, "Tehran"), "192.0.2.9")
+        // Public (non-documentation) address: reserved IPs are never geolocated.
+        val route = ConnectionRoute(OriginRecord("IR", 35.7, 51.4, 1, "Tehran"), "203.0.114.9")
         val status = Status(Phase.Connected, "demo", route = route)
         try {
             ui.runOnIdle { Session.publish(status) }
             ui.onNodeWithTag("routeLegend").assertDoesNotExist()
             kotlinx.coroutines.runBlocking {
-                val hop = TraceHop(3, "192.0.2.9", 42.0, TraceLocation("Frankfurt", 50.1, 8.67))
+                val hop = TraceHop(3, "203.0.114.9", 42.0, TraceLocation("Frankfurt", 50.1, 8.67))
                 route.collect({
                     kotlinx.coroutines.flow.flowOf(TraceMeasurement(TraceMode.DIRECT, route.endpoint,
                         listOf(hop), TraceStatus.REACHED))
