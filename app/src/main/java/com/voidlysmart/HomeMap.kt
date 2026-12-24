@@ -230,11 +230,11 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
         }
     }
     val reveal = remember(route) { Animatable(0f) }
-    var previous by remember(route) { mutableStateOf(emptyList<Pair<MapPoint,MapPoint>>()) }
     LaunchedEffect(legs, surface, routedReady) {
-        val shared = previous.zip(legs).takeWhile { it.first == it.second }.size
-        previous = legs
-        reveal.snapTo(min(shared.toFloat(), reveal.value))
+        // Reveal is monotonic for one connection: hops arriving (or the
+        // exit resolving) change the leg list, and rewinding to the shared
+        // prefix redraws the whole route again and again. New legs simply
+        // continue from the current progress; a new route resets it.
         // Advance only once the cable polylines exist, so the animation
         // draws the routed path itself instead of finishing invisibly
         // (or on a placeholder) before routing completes.
