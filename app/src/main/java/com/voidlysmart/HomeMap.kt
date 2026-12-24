@@ -1,6 +1,14 @@
 package com.voidlysmart
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.*
 import android.net.ConnectivityManager
 import android.net.Network
@@ -70,7 +78,29 @@ private fun landPath(rings: List<List<Pair<Double,Double>>>) = Path().apply {
     }
 }
 
-/** Only the observed underlay contributes line segments. Egress is an independent marker. */
+private val seaBlue = Color(0xFF28DAFF)
+private val landGreen = Color(0xFF49F6B4)
+
+@Composable
+private fun RouteLegend(modifier: Modifier) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(modifier.background(Color(0xE5071C30),shape).border(1.dp,Color(0x6659A0C0),shape)
+        .padding(horizontal=10.dp, vertical=4.dp).testTag("routeLegend"),
+        verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.estimated_path), color=Color.White, fontSize=11.sp, maxLines=1)
+        Canvas(Modifier.size(16.dp,3.dp)) {
+            drawLine(landGreen, Offset(0f,center.y), Offset(size.width,center.y), 2.dp.toPx(), StrokeCap.Round)
+        }
+        Text(stringResource(R.string.route_land), color=Color.White, fontSize=11.sp, maxLines=1)
+        Canvas(Modifier.size(16.dp,3.dp)) {
+            drawLine(seaBlue, Offset(0f,center.y), Offset(size.width,center.y), 2.dp.toPx(),
+                pathEffect=PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(),2.dp.toPx())))
+        }
+        Text(stringResource(R.string.route_water), color=Color.White, fontSize=11.sp, maxLines=1)
+    }
+}
+
+/** Only reply markers represent transit probes. Lines, including the link to the exit, are estimates. */
 @Composable
 internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark: Boolean, idle: Boolean = false) {
     val context = LocalContext.current.applicationContext
@@ -114,8 +144,28 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     val lat by animateFloatAsState(((y.max()+y.min())/2).toFloat(), tween(850), label="latitude")
     val lonSpan by animateFloatAsState((x.max()-x.min()).toFloat(), tween(850), label="longitude span")
     val latSpan by animateFloatAsState((y.max()-y.min()).toFloat(), tween(850), label="latitude span")
+    val surface = remember(rings) { RouteSurface(rings) }
+    val legs = remember(points, exit) {
+        (points + listOfNotNull(exit?.let { MapPoint(Int.MAX_VALUE, it) })).zipWithNext()
+    }
+    val parts = remember(surface, legs) { legs.map { (a,b) -> surface.spans(a.place,b.place) } }
+    val reveal = remember(route) { Animatable(0f) }
+    var previous by remember(route) { mutableStateOf(emptyList<Pair<MapPoint,MapPoint>>()) }
+    LaunchedEffect(legs, surface) {
+        val shared = previous.zip(legs).takeWhile { it.first == it.second }.size
+        previous = legs
+        reveal.snapTo(min(shared.toFloat(), reveal.value))
+        if (rings.isNotEmpty()) reveal.animateTo(legs.size.toFloat(), tween(950, easing=LinearOutSlowInEasing))
+    }
+    val density = LocalDensity.current
+    val legendHeight = with(density) { (30 * fontScale.coerceAtLeast(1f)).dp }
+    val showLegend = parts.any { it.isNotEmpty() } && with(density) {
+        slot.height >= legendHeight.toPx() + 85.dp.toPx() && slot.width >= 240.dp.toPx()*fontScale
+    }
+    val inset = if (showLegend) with(density) { legendHeight.toPx() } else 0f
     Box(Modifier.fillMaxSize().testTag("geoBackground").drawWithCache {
-        val frame = if (slot.width > 0 && slot.height > 0) slot else Rect(0f,size.height*.37f,size.width,size.height*.62f)
+        val frame = if (slot.width > 0 && slot.height > 0) slot.copy(bottom=slot.bottom-inset)
+            else Rect(0f,size.height*.37f,size.width,size.height*.62f)
         val center = relativeLon(longitude.value.toDouble(),0.0)
         val midY = lat.toDouble()
         val stretch = cos(Math.toRadians(midY)).coerceAtLeast(.4)
@@ -126,7 +176,8 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
             frame.center.x + (relativeLon(lon,center)*sx).toFloat(),
             frame.center.y - ((latitude-midY)*scale).toFloat())
         fun point(loc: TraceLocation) = project(loc.longitude, loc.latitude)
-        val mint = if (dark) Color(0xFF49F6CC) else Color(0xFF007568)
+        val sea = if (dark) seaBlue else Color(0xFF0067AE)
+        val mint = if (dark) landGreen else Color(0xFF007568)
         val ocean = if (dark) Color(0xFF031427) else Color(0xFFE7F4FC)
         val edge = if (dark) Color(0xFF030D1B) else Color(0xFFF6FAFF)
         val coast = if (dark) Color(0xFF70BCD9) else Color(0xFF47819C)
@@ -139,6 +190,7 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
         val labelBg = android.graphics.Paint().apply { color = 0xD5071C30.toInt() }
         val stroke = Stroke((.65.dp.toPx()/scale).toFloat())
         val step = max(10, (26.dp.toPx()/sx).toInt())
+        val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx()))
         onDrawBehind {
             drawRect(ocean)
             // Transform cached geometry instead of rebuilding the coastlines every frame.
@@ -159,16 +211,42 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
             }
             drawRect(Brush.verticalGradient(0f to edge, .30f to edge.copy(.60f),
                 .49f to edge.copy(.04f), .61f to edge.copy(.12f), .81f to edge.copy(.33f), 1f to edge))
-            points.zipWithNext().forEach { (a,b) ->
+            val progress = reveal.value
+            legs.forEachIndexed { index, (a,b) ->
+                val shown = (progress-index).coerceIn(0f,1f)
+                if (shown == 0f) return@forEachIndexed
                 val from = point(a.place)
                 val to = point(b.place)
-                val gap = b.index > a.index+1
-                val path = Path().apply {
-                    moveTo(from.x,from.y)
-                    quadraticTo((from.x+to.x)/2,min(from.y,to.y)-min(frame.height*.09f,(to-from).getDistance()*.1f),to.x,to.y)
+                // Never draw a chord through the whole viewport when crossing the wrap seam.
+                if (abs(to.x-from.x) > 180*sx) return@forEachIndexed
+                val opacity = if (b.index > a.index+1) .65f else 1f
+                val spans = parts[index]
+                spans.forEach { span ->
+                    if (span.start >= shown) return@forEach
+                    val p = lerp(from,to,span.start)
+                    val q = lerp(from,to,min(span.end,shown))
+                    val ink = if (span.land) mint else sea
+                    val effect = if (span.land) null else dash
+                    drawLine(ink.copy(.13f*opacity),p,q,6.dp.toPx(),StrokeCap.Round,effect)
+                    drawLine(ink.copy(opacity),p,q,2.4.dp.toPx(),StrokeCap.Round,effect)
                 }
-                val dash = PathEffect.dashPathEffect(floatArrayOf(1.dp.toPx(), (if(gap) 8 else 4).dp.toPx()))
-                drawPath(path,mint.copy(if(gap) .5f else 1f),style=Stroke(2.dp.toPx(),cap=StrokeCap.Round,pathEffect=dash))
+                // A coast intersection is not a router or a verified landing station.
+                val distance = (to-from).getDistance()
+                val spacing = 9.dp.toPx()
+                var last = 0f
+                fun shore(t: Float) {
+                    if (t > shown || (t-last)*distance < spacing || (1-t)*distance < spacing) return
+                    val pos = lerp(from,to,t)
+                    drawCircle(Color.White,3.8.dp.toPx(),pos)
+                    drawCircle(Color(0xFF071C30),2.4.dp.toPx(),pos)
+                    last = t
+                }
+                for (span in spans) {
+                    if (span.start >= shown) break
+                    if (span.land || (span.end-span.start)*distance < spacing) continue
+                    shore(span.start)
+                    shore(span.end)
+                }
             }
             fun dot(loc: TraceLocation, tint: Color, radius: Float) {
                 val pos = point(loc)
@@ -176,7 +254,9 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
                 drawCircle(tint,radius,pos)
                 drawCircle(if(radius > 4.dp.toPx()) ocean else Color.White,radius*.53f,pos)
             }
-            points.filter { it.index > 0 }.forEach { dot(it.place,mint,3.dp.toPx()) }
+            points.forEachIndexed { i, hop ->
+                if (hop.index > 0 && i <= progress) dot(hop.place,mint,3.5.dp.toPx())
+            }
             fun marker(loc: TraceLocation, tint: Color, above: Boolean) {
                 dot(loc,tint,6.dp.toPx())
                 val pos = point(loc)
@@ -194,5 +274,12 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
             points.firstOrNull { it.index==0 }?.let { marker(it.place,Color(0xFFB77AFF),false) }
             exit?.let { marker(it,Color(0xFFFFB342),true) }
         }
-    })
+    }) {
+        if (showLegend) {
+            Box(Modifier.absoluteOffset(y=with(density) { slot.bottom.toDp() } - legendHeight)
+                .fillMaxWidth().height(legendHeight), contentAlignment=Alignment.Center) {
+                RouteLegend(Modifier)
+            }
+        }
+    }
 }

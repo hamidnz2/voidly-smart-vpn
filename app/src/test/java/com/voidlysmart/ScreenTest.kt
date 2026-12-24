@@ -243,6 +243,28 @@ class ScreenTest {
         ui.onNodeWithText("Email feedback").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun estimatedLegendNeedsMappedLocationsAndClearsWithSession() {
+        val route = ConnectionRoute(OriginRecord("IR", 35.7, 51.4, 1, "Tehran"), "192.0.2.9")
+        val status = Status(Phase.Connected, "demo", route = route)
+        try {
+            ui.runOnIdle { Session.publish(status) }
+            ui.onNodeWithTag("routeLegend").assertDoesNotExist()
+            kotlinx.coroutines.runBlocking {
+                val hop = TraceHop(3, "192.0.2.9", 42.0, TraceLocation("Frankfurt", 50.1, 8.67))
+                route.collect({
+                    kotlinx.coroutines.flow.flowOf(TraceMeasurement(TraceMode.DIRECT, route.endpoint,
+                        listOf(hop), TraceStatus.REACHED))
+                }) { null }
+            }
+            ui.waitUntil(5000) { ui.onAllNodesWithTag("routeLegend").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText("Estimated path").assertIsDisplayed()
+            ui.runOnIdle { Session.publish(Status()) }
+            ui.onNodeWithTag("routeLegend").assertDoesNotExist()
+        } finally {
+            ui.runOnIdle { Session.publish(Status()) }
+        }
+    }
+
     @Test fun connectedHomeShowsTotalsAndOnlyPublicAddress() {
         val route = ConnectionRoute(OriginRecord("IR", 35.7, 51.4, 1, "Tehran"), "192.0.2.9")
         val status = Status(Phase.Connected, "test-secret", counters = Counters(1, 8192, 4096),

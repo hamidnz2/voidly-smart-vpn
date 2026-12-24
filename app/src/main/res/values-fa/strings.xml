@@ -261,7 +261,10 @@
     <string name="view_release">مشاهدهٔ نسخهٔ رسمی</string>
     <string name="route_auto">مسیر من</string>
     <string name="route_places">مبدأ ≈ %1$s   ·   خروجی ≈ %2$s (نارنجی)</string>
-    <string name="route_detail">شماره‌ها گام‌های مسیر تا سرور VPN هستند. خروجی جدا اندازه‌گیری می‌شود. مسیر داخلی و گام‌های بی‌پاسخ قابل تأیید نیستند.</string>
+    <string name="estimated_path">مسیر تخمینی</string>
+    <string name="route_land">زمینی</string>
+    <string name="route_water">دریایی</string>
+    <string name="route_detail">شماره‌ها گام‌های مسیر تا سرور VPN هستند. خروجی جدا اندازه‌گیری می‌شود. مسیر داخلی و گام‌های بی‌پاسخ قابل تأیید نیستند. خط‌ها مسیر جغرافیایی تخمینی را نشان می‌دهند. حلقه‌های سفید محل تقریبی عبور از ساحل‌اند. مسیر واقعی کابل مشخص نیست.</string>
     <string name="home_hops">%1$d پاسخ</string>
     <string name="log_all">همه</string>
     <string name="log_errors">خطاها</string>
