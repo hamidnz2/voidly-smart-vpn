@@ -135,8 +135,12 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     }
     val exit by key(route, exitIp) {
         produceState<TraceLocation?>(null) {
-            if (exitIp != null) value = withContext(Dispatchers.IO) {
-                runCatching { TraceGeo.locate(context, exitIp) }.getOrNull()
+            // Fall back to the server endpoint when the public exit IP is
+            // not known yet; otherwise wrong-continent hops cannot be
+            // filtered and drag the route across the world.
+            val target = exitIp ?: route?.endpoint
+            if (target != null) value = withContext(Dispatchers.IO) {
+                runCatching { TraceGeo.locate(context, target) }.getOrNull()
             }
         }
     }
