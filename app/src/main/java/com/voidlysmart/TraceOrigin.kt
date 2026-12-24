@@ -1,6 +1,10 @@
 package com.voidlysmart
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.SystemClock
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -18,7 +22,8 @@ internal data class OriginRecord(
     val country: String,
     val latitude: Double,
     val longitude: Double,
-    val capturedAtMillis: Long
+    val capturedAtMillis: Long,
+    val city: String? = null
 )
 
 /** Known anycast addresses: GeoIP country is meaningless for these. */
@@ -53,7 +58,23 @@ internal fun decodeOrigin(text: String?): OriginRecord? {
     return OriginRecord(parts[0], lat, lon, at)
 }
 
+internal fun ConnectivityManager.directNetwork(): Network? {
+    val net = activeNetwork ?: return null
+    val caps = getNetworkCapabilities(net) ?: return null
+    return net.takeIf {
+        !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+}
+
+internal fun originCity(country: String, localCountry: String?, location: TraceLocation?): TraceLocation? =
+    location?.takeIf { it.granularity == TraceLocationGranularity.CITY && country == localCountry }
+
 internal object TraceOrigin {
+    private data class Sample(val network: Network, val at: Long, val origin: OriginRecord)
+    @Volatile private var recent: Sample? = null
+
     private const val PREFS = "trace_origin"
     private const val KEY = "pre_connect_origin"
 
@@ -65,20 +86,30 @@ internal object TraceOrigin {
      * Captures the pre-connect origin. Call ONLY while the VPN is off;
      * bounded timeout, any failure keeps the previous stored origin.
      */
-    fun capture(context: Context): OriginRecord? = runCatching {
-        val conn = URL("https://www.cloudflare.com/cdn-cgi/trace")
-            .openConnection() as HttpURLConnection
+    fun capture(context: Context, expected: Network? = null): OriginRecord? = runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val network = cm.directNetwork() ?: return null
+        if ((expected != null && network != expected) || Session.current.value.phase == Phase.Connected) return null
+        recent?.takeIf { it.network == network && SystemClock.elapsedRealtime() - it.at in 0L..300_000L }
+            ?.let { return it.origin }
+        val conn = network.openConnection(URL("https://1.1.1.1/cdn-cgi/trace")) as HttpURLConnection
         try {
-            conn.connectTimeout = 3500
-            conn.readTimeout = 3500
+            conn.instanceFollowRedirects = false
+            conn.useCaches = false
+            conn.connectTimeout = 1800
+            conn.readTimeout = 1800
             conn.setRequestProperty("User-Agent", "VoidlySmart")
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
-            val (_, country) = parseCloudflareTrace(text) ?: return null
-            val location = TraceGeo.locateCountry(context, country) ?: return null
+            if (conn.responseCode != 200) return null
+            val text = conn.inputStream.bounded(8192).decodeToString()
+            val (ip, country) = parseCloudflareTrace(text) ?: return null
+            if (Session.current.value.phase == Phase.Connected || cm.directNetwork() != network) return null
+            val location = originCity(country, Countries.lookup(context, ip, ""), TraceGeo.locate(context, ip))
+                ?: TraceGeo.locateCountry(context, country) ?: return null
             val record = OriginRecord(
                 country, location.latitude, location.longitude,
-                System.currentTimeMillis()
+                System.currentTimeMillis(), location.city.takeIf { location.granularity == TraceLocationGranularity.CITY }
             )
+            recent = Sample(network, SystemClock.elapsedRealtime(), record)
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY, encodeOrigin(record)).apply()
             TraceDebugLog.log("origin captured country=$country (pre-connect, approximate)")

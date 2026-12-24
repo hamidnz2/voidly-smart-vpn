@@ -56,24 +56,37 @@ internal suspend fun fetchBatch(ids: List<String>, existing: Set<String>,
     report(false)
 }
 
-internal fun Operations.downloadAll(app: SmartApp) = run(R.string.issue_failed) {
+internal fun Operations.downloadAll(
+    app: SmartApp,
+    connectOnFirst: Boolean = false,
+    fetch: (String) -> String = ::fetchHttps,
+    issue: suspend (String, String?) -> Server = app.repository::issueVoidly
+) = run(R.string.issue_failed) {
     stopBatch = false
     batch.value = BatchState(0,0,0,0,true)
     try {
-        val raw = fetchHttps("https://api.voidly.ai/v1/vpn/availability")
-        val ids = availability(raw, System.currentTimeMillis()).ids
         val rows = app.repository.dao.observe().first()
+        if (connectOnFirst && rows.isNotEmpty()) {
+            val current = rows.firstOrNull { it.id == app.settings.value.selected }
+                ?: return@run R.string.no_server
+            connectRequests.trySend(current.id)
+            return@run 0
+        }
+        val raw = fetch("https://api.voidly.ai/v1/vpn/availability")
+        val available = availability(raw, System.currentTimeMillis())
+        val ids = available.ids
         val known = currentRegions(rows, Instant.now())
         var choose = rows.none { it.id == app.settings.value.selected }
         fetchBatch(ids, known, { stopBatch }, { batch.value = it }) { id ->
-            val row = VoidlyIssuer.issue(app.repository, id)
+            val row = issue(id, available.cityFor(id))
             if (choose) {
                 app.change { it.copy(selected = row.id) }
                 choose = false
+                if (connectOnFirst && !stopBatch) connectRequests.trySend(row.id)
             }
             row.regionId()
         }
-        0
+        if (connectOnFirst && choose && !stopBatch) batch.value?.message ?: R.string.issue_failed else 0
     } finally {
         if (batch.value?.running == true) batch.value = null
     }
@@ -84,12 +97,12 @@ fun DownloadAll(activity: MainActivity, enabled: Boolean, inline: Boolean = fals
     val ops = activity.ops
     val current by ops.batch.collectAsStateWithLifecycle()
     val active = current?.running == true
-    if (!active) {
+    if (!active && !inline) {
         Button({ ops.downloadAll(activity.app) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
             Text(tr(R.string.batch_action))
         }
     }
-    current?.let { progress ->
+    current?.takeIf { !inline || it.running }?.let { progress ->
         if (active && progress.total > 0) {
             LinearProgressIndicator(progress = { progress.done.toFloat() / progress.total }, modifier = Modifier.fillMaxWidth())
         }

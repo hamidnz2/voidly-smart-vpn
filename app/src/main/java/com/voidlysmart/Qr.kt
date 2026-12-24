@@ -27,9 +27,15 @@ internal object Qr {
 
     fun decode(pixels: IntArray, w: Int, h: Int): String {
         val source = RGBLuminanceSource(w, h, pixels)
-        val text = QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)),
-            mapOf(DecodeHintType.TRY_HARDER to true)).text
-        return Profile.batch(ProfileLink.decode(text)).single().render()
+        val image = BinaryBitmap(HybridBinarizer(source))
+        val text = try {
+            QRCodeReader().decode(image, mapOf(DecodeHintType.TRY_HARDER to true)).text
+        } catch (_: ReaderException) {
+            // Some generated codes confuse the perspective detector. Try the
+            // straight, unrotated image path used for exported QR images.
+            QRCodeReader().decode(image, mapOf(DecodeHintType.PURE_BARCODE to true)).text
+        }
+        return Profile.singleForImport(ProfileLink.decode(text))
     }
 
     fun fromImage(bytes: ByteArray): String {

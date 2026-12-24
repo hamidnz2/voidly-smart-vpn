@@ -68,6 +68,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ensureActive
+import androidx.compose.foundation.layout.BoxWithConstraints
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -98,7 +102,7 @@ internal object TraceUiState {
     val mode = mutableStateOf(TraceMode.DIRECT)
     val target = mutableStateOf("")
     val remoteCity = mutableStateOf("Tehran")
-    val remoteConsent = mutableStateOf(false)
+    var savedMeasurement: TraceMeasurement? = null
     val live = mutableStateOf(false)
     val selectedHop = mutableStateOf<Int?>(null)
     val origin = mutableStateOf<OriginRecord?>(null)
@@ -109,7 +113,6 @@ internal object TraceUiState {
 internal fun shouldRefreshCurrentOrigin(phase: Phase): Boolean =
     phase == Phase.Disconnected || phase == Phase.Failed
 
-/** One-mode UI (owner slide approval): engine mode follows connection state. */
 /** Windows masking: first two IPv4 octets, rest hidden (8.8.••.••). */
 internal fun maskAddress(address: String?): String? {
     val a = address?.trim()?.ifBlank { null } ?: return null
@@ -124,6 +127,20 @@ internal fun maskAddress(address: String?): String? {
 
 internal fun internalTraceMode(phase: Phase): TraceMode =
     if (phase == Phase.Connected) TraceMode.VPN else TraceMode.DIRECT
+
+internal fun remoteDestination(input: String, status: Status): String? {
+    val target = input.trim()
+    if (target.startsWith("#")) return target.takeIf { it.matches(Regex("#[A-Za-z0-9_-]{8,64}")) }
+    val address = target.ifEmpty { status.exitIp?.takeIf { status.phase == Phase.Connected } ?: return null }
+    return address.takeIf(RemoteTraceroute::isPublicIpv4)
+}
+
+@Composable
+private fun locationQuality(location: TraceLocation) = stringResource(when (location.granularity) {
+    TraceLocationGranularity.CITY -> R.string.trace_approx_city
+    TraceLocationGranularity.PROBE -> R.string.trace_reported
+    else -> R.string.trace_approx
+})
 
 /** Selected-server city from a known endpoint hostname prefix, if any. */
 internal fun endpointCityLabel(target: String): String? {
@@ -156,69 +173,84 @@ class TraceController(
     val running: StateFlow<Boolean> = _running.asStateFlow()
 
     private var job: Job? = null
+    private val _nextRun = MutableStateFlow<Int?>(null)
+    val nextRun = _nextRun.asStateFlow()
 
     fun start(
         scope: CoroutineScope,
         request: TraceRequest,
         remoteTarget: String = "",
         remoteCity: String = "",
-        remoteConsent: Boolean = false
+        remoteConsent: Boolean = false,
+        repeatWhile: (() -> Boolean)? = null
     ) {
         job?.cancel()
-        TraceDebugLog.log("trace start mode=${request.mode} target=$remoteTarget")
-        _measurement.value = TraceMeasurement(request.mode, remoteTarget)
+        _nextRun.value = null
+        TraceDebugLog.log("trace start mode=${request.mode}")
         _running.value = true
-        job = scope.launch {
+        _measurement.value = TraceMeasurement(request.mode, remoteTarget)
+        // A cancelled run must not overwrite a newer trace or a restored history entry.
+        val next = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                if (request.mode == TraceMode.REMOTE) {
-                    // Cumulative snapshots: fresh probe needs consent; a
-                    // #ID target replays a prior public measurement (GET
-                    // only, no new probe, no consent needed).
-                    val flow = if (remoteTarget.startsWith("#")) {
-                        remoteReplay(remoteTarget)
-                    } else {
-                        remoteTrace(remoteCity, remoteTarget, remoteConsent)
+                do {
+                    val flow = when {
+                        request.mode != TraceMode.REMOTE -> engine?.invoke(request)
+                        remoteTarget.startsWith("#") -> remoteReplay(remoteTarget)
+                        else -> remoteTrace(remoteCity, remoteTarget, remoteConsent)
+                    }
+                    if (flow == null) {
+                        _measurement.value = TraceMeasurement(request.mode, remoteTarget, status = TraceStatus.FAILED)
+                        break
                     }
                     flow.collect { snapshot ->
-                        _measurement.value = enrich(snapshot).also { logSnapshot(it) }
+                        ensureActive()
+                        val result = withContext(Dispatchers.Default) { enrich(snapshot) }
+                        _measurement.value = result
+                        logSnapshot(result)
                     }
-                } else if (engine == null) {
-                    _measurement.value = TraceMeasurement(
-                        request.mode, remoteTarget, status = TraceStatus.FAILED
-                    )
-                } else {
-                    engine(request).collect { snapshot ->
-                        _measurement.value = enrich(snapshot).also { logSnapshot(it) }
+                    val status = _measurement.value?.status
+                    if (request.mode != TraceMode.VPN || repeatWhile == null ||
+                        (status != TraceStatus.REACHED && status != TraceStatus.UNCONFIRMED)) break
+                    for (second in 15 downTo 1) {
+                        if (!repeatWhile()) return@launch
+                        _nextRun.value = second
+                        delay(1000)
                     }
-                }
+                    _nextRun.value = null
+                } while (repeatWhile?.invoke() == true)
             } catch (e: CancellationException) {
-                _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
+                if (job === coroutineContext[Job]) {
+                    _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
+                }
                 throw e
             } catch (e: Exception) {
-                TraceDebugLog.log(
-                    "trace error cause=${e.javaClass.simpleName}: ${e.message}"
-                )
-                _measurement.value = _measurement.value?.copy(status = TraceStatus.FAILED)
-                    ?: TraceMeasurement(request.mode, remoteTarget, status = TraceStatus.FAILED)
+                if (job === coroutineContext[Job]) {
+                    TraceDebugLog.log("trace error cause=${e.javaClass.simpleName}")
+                    _measurement.value = _measurement.value?.copy(status = TraceStatus.FAILED)
+                }
             } finally {
-                _running.value = false
+                if (job === coroutineContext[Job]) {
+                    _nextRun.value = null
+                    _running.value = false
+                }
             }
         }
+        job = next
+        next.start()
     }
 
-    /**
-     * Sets CANCELLED first, then cancels collection (coordination decision);
-     * the engine must stop measuring on cancellation.
-     */
     /** Restores a past result from history onto the globe/overlay. */
     fun restore(measurement: TraceMeasurement) {
-        job?.cancel(); job = null
+        job?.cancel()
+        job = null
+        _nextRun.value = null
         _running.value = false
         _measurement.value = measurement
     }
 
     fun stop() {
         TraceDebugLog.log("trace stop/cancel")
+        _nextRun.value = null
         _measurement.value = _measurement.value?.copy(status = TraceStatus.CANCELLED)
         _running.value = false
         job?.cancel()
@@ -233,15 +265,12 @@ class TraceController(
                 "trace ${m.mode} status=${m.status} hops=${m.hops.size} " +
                     "answered=${m.hops.count { it.index > 0 && it.answered }} " +
                     "mapped=${m.hops.count { it.location != null }} " +
-                    "error=${m.error} target=${m.target}"
+                    "error=${m.error}"
             )
         }
     }
 
     private fun enrich(measurement: TraceMeasurement): TraceMeasurement {
-        if (measurement.hops.none { it.location == null && it.address != null }) {
-            return measurement
-        }
         return measurement.copy(
             hops = measurement.hops.map { hop ->
                 when {
@@ -281,21 +310,48 @@ fun TraceScreen(
             }
         }
     }
-    val effectiveLocate = locate ?: remember(context) {
-        { address: String -> TraceGeo.locate(context.applicationContext, address) }
+    val app = context.applicationContext
+    val effectiveLocate = locate ?: remember(app) {
+        { address: String -> TraceGeo.locate(app, address) }
     }
     val controller = remember(engine, effectiveLocate) {
         TraceUiState.controller
             ?: TraceController(engine, locate = effectiveLocate)
                 .also { TraceUiState.controller = it }
     }
-    val measurement by controller.measurement.collectAsState()
+    val latest by controller.measurement.collectAsState()
     val running by controller.running.collectAsState()
+    val nextRun by controller.nextRun.collectAsState()
+    var mode by TraceUiState.mode
+    var live by TraceUiState.live
+    var remoteTarget by TraceUiState.target
+    var city by TraceUiState.remoteCity
+    var showRemote by remember { mutableStateOf(false) }
+    var consent by remember(remoteTarget, city, session.exitIp, showRemote) { mutableStateOf(false) }
+    val route = session.route?.takeIf { session.phase == Phase.Connected }
+    var automatic by remember(route) { mutableStateOf(route != null && !running) }
+    val autoResult = route?.measurement?.collectAsState()?.value
+    val measurement = if (automatic) autoResult else latest?.takeIf { it.mode == mode }
+    val shownOrigin = if (automatic) route?.origin else origin?.takeUnless { mode == TraceMode.REMOTE }
+    var exit by remember(route, session.exitIp) { mutableStateOf<TraceLocation?>(null) }
+    LaunchedEffect(route, session.exitIp) {
+        val ip = session.exitIp ?: return@LaunchedEffect
+        if (route != null) exit = withContext(Dispatchers.IO) { runCatching { effectiveLocate(ip) }.getOrNull() }
+    }
+    LaunchedEffect(route) {
+        if (route != null) {
+            TraceUiState.selectedHop.value = null
+            TraceUiState.camera.userMoved = false
+        }
+    }
+    LaunchedEffect(session.phase) {
+        if (mode != TraceMode.REMOTE && !running) mode = internalTraceMode(session.phase)
+    }
     // App-level scope/state: tab switches neither cancel nor clear.
     val scope = TraceUiState.scope
     var showHistory by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf<List<TraceHistoryEntry>>(emptyList()) }
-    var lastSavedKey by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(context) {
         withContext(Dispatchers.IO) { history = TraceHistory.load(context.applicationContext) }
     }
@@ -303,37 +359,105 @@ fun TraceScreen(
     var showHopList by remember { mutableStateOf(false) }
     var showDebugLog by remember { mutableStateOf(false) }
 
+    val vpn = session.phase == Phase.Connected
+    val canStart = when (mode) {
+        TraceMode.VPN -> vpn
+        TraceMode.DIRECT -> !session.busy
+        TraceMode.REMOTE -> true
+    }
     fun start() {
         selectedHop = null
-        controller.start(scope, TraceRequest(mode = internalTraceMode(session.phase)))
+        showHistory = false
+        if (mode == TraceMode.REMOTE) {
+            showRemote = true
+            return
+        }
+        val serverId = session.id
+        val repeatWhile: (() -> Boolean)? = if (live && mode == TraceMode.VPN) {
+            { Session.current.value.let { it.phase == Phase.Connected && it.id == serverId } }
+        } else null
+        controller.start(scope, TraceRequest(mode), repeatWhile = repeatWhile)
+    }
+    if (showRemote) {
+        val destination = remoteDestination(remoteTarget, session)
+        val replay = remoteTarget.trim().startsWith("#")
+        androidx.activity.compose.BackHandler { showRemote = false }
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.trace_mode_remote), style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(remoteTarget, { remoteTarget = it.take(70) }, Modifier.fillMaxWidth(),
+                singleLine = true, label = { Text(stringResource(R.string.trace_target_hint)) })
+            Hint(stringResource(R.string.trace_blank))
+            if (destination == null) Text(stringResource(R.string.trace_ip_needed),
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (!replay) {
+                OutlinedTextField(city, { city = it.take(64) }, Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text(stringResource(R.string.trace_remote_city)) })
+                Hint(stringResource(R.string.trace_remote_note))
+                if (destination != null) Text(stringResource(R.string.trace_target_line, destination))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(consent, { consent = it })
+                    Text(stringResource(R.string.trace_remote_consent))
+                }
+            }
+            Button(modifier = Modifier.fillMaxWidth(),
+                enabled = destination != null && (replay || (consent && city.trim().length >= 2)),
+                onClick = {
+                    if (destination != null) {
+                        controller.start(scope, TraceRequest(TraceMode.REMOTE), destination, city.trim(), consent)
+                        showRemote = false
+                    }
+                }) { Text(stringResource(R.string.trace_start)) }
+            TextButton({ showRemote = false }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
+        }
+        return
     }
 
     // Persist each finished run once into the inline history list.
     LaunchedEffect(measurement) {
         val m = measurement ?: return@LaunchedEffect
-        if (m.status == TraceStatus.RUNNING || m.hops.isEmpty()) return@LaunchedEffect
-        val key = "${m.mode}|${m.target}|${m.status}|${m.hops.size}|" +
-            m.hops.joinToString(",") { "${it.index}:${it.address}" }
-        if (key == lastSavedKey) return@LaunchedEffect
-        lastSavedKey = key
-        val destination = endpointCityLabel(m.target) ?: m.target
+        if (automatic || m.status == TraceStatus.RUNNING || m.hops.isEmpty()) return@LaunchedEffect
+        if (m === TraceUiState.savedMeasurement) return@LaunchedEffect
+        TraceUiState.savedMeasurement = m
+        val destination = endpointCityLabel(m.target)
+            ?: if (RemoteTraceroute.isIpv4Literal(m.target) || ':' in m.target) maskAddress(m.target).orEmpty()
+            else m.target
         withContext(Dispatchers.IO) {
             history = TraceHistory.add(
                 context.applicationContext,
-                historyEntry(System.currentTimeMillis(), origin, destination, m)
+                historyEntry(System.currentTimeMillis(), origin.takeUnless { m.mode == TraceMode.REMOTE }, destination, m)
             )
         }
     }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+    val viewport = maxOf(maxHeight, if (selectedHop == null) 560.dp else 720.dp)
     Column(
-        modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).height(viewport)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            stringResource(R.string.trace_one_mode_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (engine == null) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (route != null) FilterChip(selected = automatic,
+                onClick = { automatic = true; selectedHop = null; showHistory = false },
+                label = { Text(stringResource(R.string.route_auto)) })
+            TraceMode.entries.forEach { option ->
+                FilterChip(selected = !automatic && mode == option, enabled = !running,
+                    onClick = { automatic = false; mode = option; selectedHop = null; showHistory = false },
+                    label = { Text(stringResource(when (option) {
+                        TraceMode.DIRECT -> R.string.trace_mode_direct
+                        TraceMode.VPN -> R.string.trace_mode_vpn
+                        TraceMode.REMOTE -> R.string.trace_mode_remote
+                    }), maxLines = 1) })
+            }
+        }
+        if (!automatic && (measurement == null || !canStart)) {
+            Text(stringResource(when (mode) {
+                TraceMode.DIRECT -> R.string.trace_one_mode_note
+                TraceMode.VPN -> if (vpn) R.string.trace_vpn_note else R.string.trace_error_no_vpn
+                TraceMode.REMOTE -> R.string.trace_blank
+            }), style = MaterialTheme.typography.bodySmall)
+        }
+        if (engine == null && mode != TraceMode.REMOTE) {
             Text(
                 stringResource(R.string.trace_engine_unavailable),
                 style = MaterialTheme.typography.bodySmall,
@@ -375,9 +499,13 @@ fun TraceScreen(
                                 type = "text/plain"
                                 putExtra(android.content.Intent.EXTRA_TEXT, logText)
                             }
-                            context.startActivity(
-                                android.content.Intent.createChooser(intent, null)
-                            )
+                            try {
+                                context.startActivity(android.content.Intent.createChooser(intent, null)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(context, R.string.retry_error,
+                                    android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         }) { Text(stringResource(R.string.trace_debug_share)) }
                         TextButton(onClick = {
                             TraceDebugLog.clear(); logText = ""
@@ -416,7 +544,11 @@ fun TraceScreen(
             if (current.target.isNotBlank()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Text(
-                        stringResource(R.string.trace_target_line, current.target),
+                        stringResource(R.string.trace_target_line,
+                            if (RemoteTraceroute.isIpv4Literal(current.target) || ':' in current.target)
+                                maskAddress(current.target).orEmpty() else current.target) +
+                            (current.remoteMeasurementId?.let { "  #$it" } ?: "") +
+                            (current.remoteOriginAsn?.let { "  AS$it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -448,17 +580,18 @@ fun TraceScreen(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             TraceGlobe(
                 hops = current?.hops.orEmpty(),
-                origin = origin?.let {
+                exit = exit.takeIf { automatic },
+                origin = shownOrigin?.let {
                     TraceLocation(it.country, it.latitude, it.longitude)
                 },
-                originLabel = origin?.let {
+                originLabel = shownOrigin?.let {
                     stringResource(
                         if (shouldRefreshCurrentOrigin(session.phase)) {
                             R.string.trace_current_location_marker
                         } else {
                             R.string.trace_origin_marker
                         },
-                        it.country
+                        it.city ?: it.country
                     )
                 },
                 status = current?.status ?: TraceStatus.CANCELLED,
@@ -506,6 +639,9 @@ fun TraceScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.fillMaxWidth().clickable {
+                                    automatic = false
+                                    mode = entry.measurement.mode
+                                    TraceUiState.savedMeasurement = entry.measurement
                                     controller.restore(entry.measurement)
                                     selectedHop = null
                                     showHistory = false
@@ -601,7 +737,7 @@ fun TraceScreen(
                                     )
                                 } ?: "—") + " · " + (hop.location?.let {
                                     "≈ " + it.city + " · " +
-                                        stringResource(R.string.trace_approx)
+                                        locationQuality(it)
                                 } ?: stringResource(
                                     R.string.trace_location_unknown
                                 )),
@@ -643,7 +779,13 @@ fun TraceScreen(
                 )
             }
         }
-        Text(
+        if (automatic) {
+            val unknown = stringResource(R.string.place_unknown)
+            Text(stringResource(R.string.route_places, shownOrigin?.city ?: shownOrigin?.country ?: unknown,
+                exit?.city ?: unknown), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.route_detail), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (mode != TraceMode.REMOTE) Text(
             origin?.let {
                 stringResource(
                     if (shouldRefreshCurrentOrigin(session.phase)) {
@@ -663,7 +805,12 @@ fun TraceScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!automatic && mode == TraceMode.VPN) {
+                FilterChip(selected = live, enabled = !running && vpn, onClick = { live = !live },
+                    label = { Text(stringResource(R.string.trace_live)) })
+            }
             OutlinedButton(onClick = { showHistory = !showHistory }) {
                 Text(
                     stringResource(R.string.trace_history) +
@@ -674,16 +821,17 @@ fun TraceScreen(
                 Text(stringResource(R.string.trace_debug_log))
             }
         }
-        Button(
+        if (!automatic || running) Button(
+            enabled = running || canStart,
             onClick = { if (running) controller.stop() else start() },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                stringResource(
-                    if (running) R.string.trace_stop else R.string.trace_start
-                )
+                stringResource(if (running) R.string.trace_stop else R.string.trace_start) +
+                    (nextRun?.let { " · " + stringResource(R.string.trace_next_in, it) } ?: "")
             )
         }
+    }
     }
 }
 
@@ -839,7 +987,7 @@ private fun TraceHopRow(hop: TraceHop) {
                             location.city,
                             String.format(Locale.US, "%.2f", location.latitude),
                             String.format(Locale.US, "%.2f", location.longitude)
-                        ) + " · " + stringResource(R.string.trace_approx)
+                        ) + " · " + locationQuality(location)
                     } ?: stringResource(R.string.trace_location_unknown),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

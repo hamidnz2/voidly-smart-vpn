@@ -31,14 +31,34 @@ data class Status(
     val seconds: Long = 0,
     val speed: Speed? = null,
     val probe: TunnelProbe? = null,
-    val tunnelEngine: TraceTunnelEngine? = null
+    val tunnelIp: String? = null,
+    val exitIp: String? = null,
+    val tunnelEngine: TraceTunnelEngine? = null,
+    val route: ConnectionRoute? = null
 ) {
+    val switchable get() = !id.isNullOrBlank() &&
+        (phase == Phase.Connecting || phase == Phase.Reconnecting || phase == Phase.Connected)
+
+    fun canSwitch(from: String?, target: String?) =
+        switchable && id == from && !target.isNullOrBlank() && target != id
+
+    fun canRemove(profileId: String) = !busy || (switchable && id != profileId)
+
     val busy get() = phase != Phase.Failed && phase != Phase.Disconnected
 }
-enum class Stage { WG, AWG, ResolveEndpoint, DnsConfigured, WaitHandshake, HandshakeVerified }
-data class Event(val at: Long, val phase: Phase, val problem: Problem?, val stage: Stage? = null)
+enum class Stage { WG, AWG, ResolveEndpoint, DnsConfigured, WaitHandshake, HandshakeVerified, Retry, NetworkChanged, Route }
+data class Event(val at: Long, val phase: Phase, val problem: Problem?, val stage: Stage? = null,
+    val millis: Long? = null, val count: Int? = null, val network: LinkKind? = null,
+    val previous: LinkKind? = null, val engine: TraceTunnelEngine? = null, val trace: TraceStatus? = null)
+enum class LinkKind { WiFi, Cellular, Ethernet, Other, Offline }
+
+fun Event.details(): String = listOfNotNull(
+    previous?.let { "$it →" }, network, engine, trace,
+    count?.let { if(stage == Stage.Retry) "#$it" else it.toString() },
+    millis?.let { "$it ms" }
+).joinToString(" ")
 fun List<Event>.report() = asReversed().joinToString("\n") {
-    listOfNotNull(it.at, it.phase, it.stage, it.problem).joinToString(" ")
+    listOfNotNull(it.at, it.phase, it.stage, it.problem, it.details().ifBlank { null }).joinToString(" ")
 }
 
 object Session {
@@ -65,8 +85,11 @@ object Session {
     private val history = MutableStateFlow<List<Event>>(emptyList())
     val current = statusFlow.asStateFlow()
     val events = history.asStateFlow()
-    @Synchronized fun note(stage: Stage) {
-        history.update { (listOf(Event(System.currentTimeMillis(), current.value.phase, null, stage)) + it).take(100) }
+    private val rates = MutableStateFlow<List<Speed>>(emptyList())
+    val samples = rates.asStateFlow()
+    @Synchronized fun note(stage: Stage, millis: Long? = null, count: Int? = null,
+        network: LinkKind? = null, previous: LinkKind? = null, trace: TraceStatus? = null) {
+        history.update { (listOf(Event(System.currentTimeMillis(), current.value.phase, null, stage, millis, count, network, previous, trace = trace)) + it).take(100) }
     }
     fun clearHistory() { history.value = emptyList() }
     @Synchronized fun clearFailure() {
@@ -74,9 +97,12 @@ object Session {
     }
     @Synchronized fun publish(status: Status) {
         val prev = current.value
+        if (status.phase != Phase.Connected || prev.route !== status.route) rates.value = emptyList()
+        status.speed?.let { sample -> if(status.phase == Phase.Connected && status.seconds != prev.seconds)
+            rates.value = (rates.value + sample).takeLast(30) }
         statusFlow.value = status
         if (prev.phase != status.phase || prev.problem != status.problem || prev.id != status.id) {
-            history.update { (listOf(Event(System.currentTimeMillis(), status.phase, status.problem)) + it).take(100) }
+            history.update { (listOf(Event(System.currentTimeMillis(), status.phase, status.problem, engine=status.tunnelEngine)) + it).take(100) }
         }
     }
     fun fail(problem: Problem) = publish(Status(Phase.Failed, problem = problem))

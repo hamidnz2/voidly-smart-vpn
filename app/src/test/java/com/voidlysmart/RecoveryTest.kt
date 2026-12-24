@@ -8,13 +8,13 @@ class RecoveryTest {
     private val second = first.copy(id = "b", label = "B")
     private val settings = Settings(selected = first.id, refresh = true)
 
-    @Test fun rapidLossNeverResetsBudget() {
+    @Test fun reconnectBackoffIsCappedAndPersistsAcrossShortConnections() {
         val policy = Recovery(settings)
-        for (next in listOf(2500L, 5000L, null)) {
+        for (next in listOf(2500L, 5000L, 10000L, 20000L, 40000L, 60000L)) {
             assertTrue(policy.onFailure(first.id, Problem.Lost, 1500))
             assertEquals(next, policy.nextDelayMs())
         }
-        assertNull(policy.nextDelayMs())
+        repeat(100) { assertEquals(60_000L, policy.nextDelayMs()) }
     }
 
     @Test fun stablePeerRenewsBudgetAndFeedRefresh() {

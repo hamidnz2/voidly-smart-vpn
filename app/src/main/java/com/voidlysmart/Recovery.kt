@@ -2,7 +2,7 @@ package com.voidlysmart
 
 /**
  * One instance belongs to a single foreground session. A round visits each eligible
- * exit at most once. Only a stable, verified connection renews the retry budget.
+ * exit at most once. A stable, verified connection resets the retry delay.
  */
 internal class Recovery(private val settings: Settings) {
     private var round = 1
@@ -35,12 +35,13 @@ internal class Recovery(private val settings: Settings) {
     fun shouldRefresh(source: String): Boolean = settings.refresh && refreshed.add(source)
 
     fun nextDelayMs(): Long? {
-        if (!settings.reconnect || round >= MAX_ROUNDS) return null
-        return 2_500L * round++
+        if (!settings.reconnect) return null
+        val backoff = minOf(60_000L, 2_500L shl (round - 1))
+        if (round < 6) round++
+        return backoff
     }
 
     private companion object {
-        const val MAX_ROUNDS = 3
         const val STABLE_MS = 180_000L
     }
 }

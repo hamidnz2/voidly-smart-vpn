@@ -65,6 +65,7 @@ fun TraceGlobe(
     hops: List<TraceHop>,
     origin: TraceLocation? = null,
     originLabel: String? = null,
+    exit: TraceLocation? = null,
     camera: TraceCameraState? = null,
     status: TraceStatus = TraceStatus.RUNNING,
     modifier: Modifier = Modifier,
@@ -134,8 +135,8 @@ fun TraceGlobe(
     // Before any trace (or with no mapped hops yet) frame the current /
     // pre-connect origin so its marker is actually visible on entry,
     // unless the user has taken over the camera.
-    LaunchedEffect(origin, located.isEmpty()) {
-        if (!userMoved && located.isEmpty() && origin != null) {
+    LaunchedEffect(origin, located.isEmpty(), exit) {
+        if (!userMoved && located.isEmpty() && origin != null && exit == null) {
             val (lat, lon, targetZoom) = currentLocationCamera(origin)
             centerLat = lat; centerLon = lon; zoom = targetZoom
         }
@@ -144,10 +145,10 @@ fun TraceGlobe(
     // fit all located hops, unless the user has taken over the camera.
     val routeFound = status == TraceStatus.REACHED || status == TraceStatus.UNCONFIRMED
     // Windows parity: remote refits as hops arrive; fit during the run too.
-    LaunchedEffect(routeFound, located.size) {
-        if (userMoved || located.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(routeFound, located.size, exit, origin) {
+        if (userMoved || (located.isEmpty() && exit == null)) return@LaunchedEffect
         val fit = fitRouteCamera(
-            listOfNotNull(origin?.let { it.latitude to it.longitude }) +
+            listOfNotNull(origin?.let { it.latitude to it.longitude }, exit?.let { it.latitude to it.longitude }) +
                 located.mapNotNull { it.location?.let { loc -> loc.latitude to loc.longitude } }
         ) ?: return@LaunchedEffect
         val (targetLat, targetLon, targetZoom) = fit
@@ -508,6 +509,13 @@ fun TraceGlobe(
                         )
                     )
                 }
+            }
+        }
+        // A public egress can differ from the peer. Never draw an unmeasured hop to it.
+        exit?.let { place ->
+            project(place.latitude, place.longitude)?.let { point ->
+                drawCircle(Color(0xFFFFB545), 12.dp.toPx(), point, style = Stroke(3.dp.toPx()))
+                drawCircle(Color.White, 15.dp.toPx(), point, style = Stroke(1.dp.toPx()))
             }
         }
     }

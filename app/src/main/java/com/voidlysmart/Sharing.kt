@@ -19,7 +19,7 @@ internal object ProfileLink {
         if (!input.startsWith(prefix)) return text
         require(input.length <= 180000)
         val raw = codec.decode(input.removePrefix(prefix)).decodeToString(throwOnInvalidSequence = true)
-        return Profile.batch(raw).single().render()
+        return Profile.singleForImport(raw)
     }
 }
 
@@ -28,7 +28,7 @@ internal object ConfGrant {
     private data class Grant(val uri: Uri, val row: Server, val expires: Long, val size: Long)
     @Volatile private var current: Grant? = null
     fun create(row: Server, now: Long, size: Long): Uri {
-        val uri = Uri.parse("content://com.voidlysmart.share/" + UUID.randomUUID() + "/Voidly.conf")
+        val uri = Uri.parse("content://${BuildConfig.APPLICATION_ID}.share/" + UUID.randomUUID() + "/Voidly.conf")
         current = Grant(uri, row, now + 120000, size)
         return uri
     }

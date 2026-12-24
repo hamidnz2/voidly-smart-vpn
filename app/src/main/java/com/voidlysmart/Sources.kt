@@ -6,19 +6,36 @@ import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 
 fun fetchHttps(url: String): String {
+    val telegram = TelegramFeed.url(url) == url
+    val deadline = System.nanoTime() + 18_000_000_000L
     val connection = URL(sourceUrl(url)).openConnection() as HttpsURLConnection
     return try {
         connection.instanceFollowRedirects = false
         connection.useCaches = false
         connection.connectTimeout = 8_000
-        connection.readTimeout = 12_000
-        connection.setRequestProperty("Accept", "text/plain, application/json, application/octet-stream")
+        connection.readTimeout = if (telegram) 6_000 else 12_000
+        connection.setRequestProperty("Accept", if (telegram) "text/html" else "text/plain, application/json, application/octet-stream")
         require(connection.responseCode == 200 && connection.contentLengthLong <= MAX_BODY)
-        connection.inputStream.bounded().decodeToString(throwOnInvalidSequence = true)
+        val stream = connection.inputStream
+        val bytes = if (telegram) stream.use {
+            val result = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                require(System.nanoTime() - deadline < 0)
+                val count = it.read(buffer)
+                if (count < 0) break
+                require(count > 0 && result.size() + count <= MAX_BODY)
+                result.write(buffer, 0, count)
+            }
+            result.toByteArray()
+        } else stream.bounded()
+        bytes.decodeToString(throwOnInvalidSequence = true)
     } finally { connection.disconnect() }
 }
 
-data class Observation(val cities: List<String>, val expiresAt: Long, val ids: List<String> = emptyList())
+data class Observation(val cities: List<String>, val expiresAt: Long, val ids: List<String> = emptyList()) {
+    fun cityFor(id: String) = cities.getOrNull(ids.indexOf(id))
+}
 fun availability(raw: String, now: Long): Observation {
     val obj = JSONObject(raw)
     require(obj.getString("schema") == "voidly-vpn-availability/v1" &&

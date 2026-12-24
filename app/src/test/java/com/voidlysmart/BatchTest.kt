@@ -6,6 +6,15 @@ import org.junit.Test
 import java.time.Instant
 
 class BatchTest {
+    @Test fun powerOnlyProvisionsOnConfirmedEmptyStore() {
+        val server = Server("s", "Server", byteArrayOf(), false)
+        assertEquals(PowerAction.Wait, powerAction(null, null, Status()))
+        assertEquals(PowerAction.GetProfiles, powerAction(emptyList(), null, Status()))
+        assertEquals(PowerAction.Choose, powerAction(listOf(server), null, Status()))
+        assertEquals(PowerAction.Toggle, powerAction(listOf(server), server, Status()))
+        assertEquals(PowerAction.Toggle, powerAction(null, null, Status(Phase.Reconnecting)))
+    }
+
     @Test fun flagsAndGaps() {
         assertEquals("🇩🇪",flag("DE"))
         assertEquals("🌐",flag(null))

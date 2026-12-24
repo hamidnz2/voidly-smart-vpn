@@ -146,6 +146,7 @@ class LocalTracerouteEngine(context: Context) {
     private suspend fun selectedVpnEndpoint(): String {
         val app = appContext as? SmartApp ?: throw TraceFailure(TraceError.NO_SERVER)
         val status = Session.current.value
+        if (status.phase == Phase.Connected) status.route?.let { return it.endpoint }
         val id = if (status.phase == Phase.Connected) status.id else app.settings.value.selected
         if (id.isNullOrBlank()) throw TraceFailure(TraceError.NO_SERVER)
         val row = app.repository.dao.get(id) ?: throw TraceFailure(TraceError.NO_SERVER)
@@ -375,7 +376,9 @@ class LocalTracerouteEngine(context: Context) {
             )
         }
 
+        val underlay = Session.current.value.route?.network
         if (!activeIsVpn) {
+            if (underlay != null && underlay != active) throw TraceFailure(TraceError.NETWORK_CHANGED)
             if (!activeCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
                 throw TraceFailure(TraceError.NO_NETWORK)
             return NetworkSelection(active, active, null, protectOutsideVpn = false)
@@ -397,7 +400,8 @@ class LocalTracerouteEngine(context: Context) {
             throw TraceFailure(TraceError.NO_NETWORK)
 
         val candidates = physicalNetworks(exclude = active)
-        val physical = candidates.firstOrNull() ?: throw TraceFailure(TraceError.NO_NETWORK)
+        val physical = candidates.firstOrNull { underlay == null || it == underlay }
+            ?: throw TraceFailure(if (underlay == null) TraceError.NO_NETWORK else TraceError.NETWORK_CHANGED)
         return NetworkSelection(
             physical,
             active,

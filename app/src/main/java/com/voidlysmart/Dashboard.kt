@@ -29,6 +29,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import android.text.format.Formatter
 import java.util.Locale
@@ -48,7 +51,7 @@ private val Day = lightColorScheme(
     surfaceVariant = Color(0xFFE5EEF4), onSurfaceVariant = Color(0xFF526479)
 )
 enum class Page(val title: Int) {
-    Home(R.string.home), Servers(R.string.servers), Trace(R.string.trace_title),
+    Home(R.string.home), Servers(R.string.servers),
     Log(R.string.log), Settings(R.string.settings),
     Apps(R.string.apps), Add(R.string.add)
 }
@@ -70,20 +73,31 @@ fun SmartScreen(activity: MainActivity, prefs: Settings) {
     }
 }
 
+internal enum class PowerAction { Toggle, GetProfiles, Choose, Wait }
+
+internal fun powerAction(rows: List<Server>?, selected: Server?, status: Status) = when {
+    status.busy || selected != null -> PowerAction.Toggle
+    rows == null -> PowerAction.Wait
+    rows.isEmpty() -> PowerAction.GetProfiles
+    else -> PowerAction.Choose
+}
+
 @Composable
 private fun Dashboard(activity: MainActivity, prefs: Settings) {
     val app = activity.app
     val ops = activity.ops
     val repo = app.repository
-    val rows by remember { repo.dao.observe() }.collectAsStateWithLifecycle(emptyList())
+    val loaded by remember { repo.dao.observe() }.collectAsStateWithLifecycle(null)
+    val rows = loaded.orEmpty()
     val status by Session.current.collectAsStateWithLifecycle()
+    val update by app.availableUpdate.collectAsStateWithLifecycle()
     val working by ops.working.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     var page by rememberSaveable { mutableStateOf(Page.Home) }
     val selected = rows.find { it.id == (status.id ?: prefs.selected) }
-    val pages = listOf(Page.Home, Page.Servers, Page.Trace, Page.Log, Page.Settings)
-    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Place, Icons.Default.Info, Icons.Default.Settings)
+    val pages = listOf(Page.Home, Page.Servers, Page.Log, Page.Settings)
+    val icons = listOf(Icons.Default.Home, Icons.AutoMirrored.Filled.List, Icons.Default.Info, Icons.Default.Settings)
     LaunchedEffect(ops, prefs.language) {
         for (msg in ops.notices) {
             if (msg == R.string.imported || msg == R.string.partial) page = Page.Servers
@@ -94,52 +108,68 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
     BackHandler(page != Page.Home) {
         page = when (page) { Page.Apps -> Page.Settings; Page.Add -> Page.Servers; else -> Page.Home }
     }
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            Column(Modifier.statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
-                    Text(tr(if (page == Page.Home) R.string.app_name else page.title),
-                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                }
-                if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        },
-        bottomBar = {
-            NavigationBar {
-                pages.forEachIndexed { index, item ->
-                    val active = page == item || (page == Page.Apps && item == Page.Settings) ||
-                        (page == Page.Add && item == Page.Servers)
-                    NavigationBarItem(selected = active, onClick = { page = item },
-                        icon = { Icon(icons[index], null) }, label = { Text(tr(item.title), maxLines = 1) })
-                }
-            }
+    var mapBounds by remember { mutableStateOf(Rect.Zero) }
+    val dark = MaterialTheme.colorScheme.background.luminance() < .4f
+    Box(Modifier.fillMaxSize()) {
+        if (page == Page.Home) HomeMap(status.route, status.exitIp, mapBounds, dark,
+            idle = status.phase == Phase.Disconnected || status.phase == Phase.Failed)
+        if (page == Page.Settings) {
+            HomeMap(null, null, Rect.Zero, dark)
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(.73f)))
         }
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
-                when (page) {
-                    Page.Home -> Home(activity, selected, status, !working || status.busy,
-                        { if (selected == null && !status.busy) page = if (rows.isEmpty()) Page.Add else Page.Servers
-                            else activity.toggle() },
-                        { page = if (rows.isEmpty()) Page.Add else Page.Servers })
-                    Page.Servers -> Servers(activity, rows, selected?.id, !status.busy && !working,
-                        { page = Page.Add }, { page = Page.Home })
-                    Page.Trace -> TraceScreen(
-                        engine = remember(activity) {
-                            LocalTracerouteEngine(activity.applicationContext)::trace
+        Scaffold(
+            containerColor = if (page == Page.Home || page == Page.Settings) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            snackbarHost = { SnackbarHost(snackbar) },
+            topBar = {
+                Column(Modifier.statusBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (page == Page.Settings) Icon(Icons.Default.Settings, null, Modifier.size(28.dp), tint=MaterialTheme.colorScheme.primary)
+                        else Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
+                        Text(tr(if (page == Page.Home) R.string.app_name else page.title),
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f, fill = page != Page.Home || update != null), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (page == Page.Home) update?.let { item ->
+                            TextButton({ page = Page.Settings }) { Text(tr(R.string.update_available, item.version)) }
                         }
-                    )
-                    Page.Log -> Events()
-                    Page.Settings -> Preferences(app, prefs) { page = Page.Apps }
-                    Page.Apps -> Apps(app, prefs)
-                    Page.Add -> Imports(activity, !working && !status.busy)
+                    }
+                    if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.background.copy(.68f), tonalElevation = 0.dp) {
+                    pages.forEachIndexed { index, item ->
+                        val active = page == item || (page == Page.Apps && item == Page.Settings) ||
+                            (page == Page.Add && item == Page.Servers)
+                        NavigationBarItem(selected = active, onClick = { page = item },
+                            icon = { Icon(icons[index], null) }, label = { Text(tr(item.title), maxLines = 1) })
+                    }
                 }
             }
+        ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
+                    when (page) {
+                        Page.Home -> Home(activity, selected, status, (loaded != null && !working) || status.busy,
+                            { when (powerAction(loaded, selected, status)) {
+                                PowerAction.Toggle -> activity.toggle()
+                                PowerAction.GetProfiles -> ops.downloadAll(app, connectOnFirst = true)
+                                PowerAction.Choose -> page = Page.Servers
+                                PowerAction.Wait -> Unit
+                            } },
+                            { page = Page.Servers }, { mapBounds = it })
+                        Page.Servers -> Servers(activity, rows, selected?.id, !status.busy && !working,
+                            { page = Page.Add }, { page = Page.Home })
+                        Page.Log -> Events(selected,status)
+                        Page.Settings -> Preferences(app, prefs, activity::importCities) { page = Page.Apps }
+                        Page.Apps -> Apps(app, prefs)
+                        Page.Add -> Imports(activity, !working && !status.busy)
+                    }
+                }
+            }
+            if (ops.restoreUri != null || ops.exportUri != null) BackupDialog(activity)
         }
-        if (ops.restoreUri != null || ops.exportUri != null) BackupDialog(activity)
     }
 }
 
@@ -171,95 +201,156 @@ fun latency(row: Server, state: Status = Session.current.collectAsStateWithLifec
 }
 
 @Composable
-private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: Boolean, toggle: () -> Unit, choose: () -> Unit) {
+private fun Home(activity: MainActivity, row: Server?, state: Status, enabled: Boolean, toggle: () -> Unit, choose: () -> Unit, onMapBounds: (Rect) -> Unit) {
     val context = LocalContext.current
-    val progress by activity.ops.batch.collectAsStateWithLifecycle()
+    val batch by activity.ops.batch.collectAsStateWithLifecycle()
+    val progress = batch?.running == true
+    val dark = MaterialTheme.colorScheme.background.luminance() < .4f
+    val glass = if (dark) Color(0x95071D2F) else Color(0xA6FFFFFF)
+    val border = BorderStroke(1.dp, if (dark) Color(0x5259A0C0) else Color(0x40337C9B))
+    val measurement = state.route?.measurement?.collectAsStateWithLifecycle()?.value
+    var showHops by remember(state.route) { mutableStateOf(false) }
+    if (showHops && measurement != null) {
+        AlertDialog(onDismissRequest = { showHops = false },
+            title = { Text(tr(R.string.route_auto)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Hint(tr(R.string.route_detail))
+                    LazyColumn(Modifier.heightIn(max=320.dp)) {
+                        items(measurement.hops) { hop ->
+                            Row(Modifier.fillMaxWidth().padding(vertical=5.dp)) {
+                                Text("#${hop.index}  ", color=MaterialTheme.colorScheme.primary)
+                                Text(hop.location?.city ?: tr(if (hop.address == null) R.string.silent else R.string.place_unknown),
+                                    Modifier.weight(1f))
+                                hop.rttMillis?.let { Text(tr(R.string.ms, it.toLong())) }
+                            }
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton({ showHops = false }) { Text(tr(R.string.ok)) } })
+    }
+    val units = remember(context) { context.localized("en") }
+    val samples by Session.samples.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("homeBody")) {
         val wide = maxWidth > maxHeight * 1.25f
-        val compact = wide || maxHeight < 560.dp || progress != null
-        val gap = if (compact) 4.dp else 10.dp
-        val powerSize = (maxHeight - when {
-            wide -> 88.dp
-            progress != null -> 365.dp
-            compact -> 290.dp
-            else -> 390.dp
-        }).coerceIn(100.dp, 242.dp)
+        val compact = wide || maxHeight < 540.dp || progress
+        val gap = if (compact) 3.dp else 8.dp
+        val powerSize = (maxHeight * (if (wide) .43f else .265f)).coerceIn(72.dp,192.dp)
+        val mapHeight = (maxHeight - powerSize - (if (wide) 40.dp else if (compact) 218.dp else 276.dp)
+            - (if (progress) 54.dp else 0.dp)).coerceAtLeast(if (wide) 48.dp else 84.dp)
         val connection: @Composable ColumnScope.() -> Unit = {
-            Box(Modifier.size(powerSize), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(powerSize).testTag("power"), contentAlignment = Alignment.Center) {
                 Power(state.phase, enabled, toggle)
             }
-            Text(tr(state.phase.title()), style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            if (state.problem != null) Text(tr(state.problem.title()), color = MaterialTheme.colorScheme.error)
-            else Hint(tr(when (state.phase) {
-                Phase.Connected -> R.string.verified
-                Phase.Connecting, Phase.Reconnecting -> R.string.waiting
-                Phase.Disconnecting -> R.string.disconnecting
-                else -> if (row == null) R.string.empty else R.string.connect
-            }))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (state.phase == Phase.Connected) Box(Modifier.size(8.dp).background(Color(0xFF30DE76),CircleShape))
+                Text(tr(state.phase.title()), fontSize = if(compact) 16.sp else 20.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            }
+            if (state.problem != null) Text(tr(state.problem.title()),color=MaterialTheme.colorScheme.error,maxLines=2)
+            Spacer(Modifier.fillMaxWidth().height(mapHeight).testTag("routeArea")
+                .onGloballyPositioned { onMapBounds(it.boundsInRoot()) })
         }
         val controls: @Composable ColumnScope.() -> Unit = {
-            Surface(onClick = choose, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(row?.let { location(it) } ?: tr(R.string.add), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium)
-                        if (row != null) Hint(row.label)
-                    }
-                    if (row != null) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Hint(tr(if (state.phase == Phase.Connected) R.string.tunnel_latency else R.string.latency))
-                            Text(latency(row, state))
+            // Keep the IP, charts and numerical units in a stable order in both locales.
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                if (state.phase == Phase.Connected) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        val ip = state.exitIp
+                        Text(if (ip == null) tr(R.string.exit_ip,"—") else "⧉   IP  \u2066$ip\u2069",
+                            Modifier.weight(1f).clickable(enabled=ip!=null) {
+                                if(ip!=null) context.getSystemService(android.content.ClipboardManager::class.java)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("IP",ip))
+                            }.padding(vertical=6.dp),fontWeight=FontWeight.Bold,maxLines=1)
+                        measurement?.let {
+                            Text(tr(R.string.home_hops,it.hops.count { h -> h.address != null }) + "  ›",
+                                Modifier.clickable { showHops = true }.padding(6.dp),
+                                color=MaterialTheme.colorScheme.primary,fontSize=12.sp)
                         }
-                    } else Icon(Icons.Default.Add, null)
-                }
-            }
-            Surface(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(if (compact) 6.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    Row(Modifier.fillMaxWidth()) {
-                        listOf(R.string.download_speed to state.speed?.down, R.string.upload_speed to state.speed?.up)
-                            .forEach { (label, rate) ->
-                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Hint(tr(label))
-                                    Text(rate?.let { tr(R.string.per_second, Formatter.formatShortFileSize(context, it)) } ?: "—",
-                                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                    }
-                    HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        val counters = state.counters
-                        val elapsed = String.format(Locale.ROOT, "%02d:%02d:%02d",
-                            state.seconds / 3600, state.seconds / 60 % 60, state.seconds % 60)
-                        listOf(R.string.rx to counters?.let { Formatter.formatShortFileSize(context, it.rx) },
-                            R.string.time to elapsed, R.string.tx to counters?.let { Formatter.formatShortFileSize(context, it.tx) })
-                            .forEach { (title, value) ->
-                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Hint(tr(title))
-                                    Text(value ?: "—", fontWeight = FontWeight.Medium, maxLines = 1, fontSize = 14.sp)
-                                }
-                            }
                     }
                 }
+                Surface(onClick = choose, shape = RoundedCornerShape(16.dp), color = glass, border=border) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=if(compact) 5.dp else 9.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row?.let { location(it) } ?: tr(R.string.add),maxLines=1,overflow=TextOverflow.Ellipsis,
+                                style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                            if(row!=null) Text(row.label,maxLines=1,overflow=TextOverflow.Ellipsis,
+                                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if(row!=null) {
+                            state.probe?.ms?.let { ms ->
+                                val bars = when { ms < 80 -> 4; ms < 160 -> 3; ms < 300 -> 2; else -> 1 }
+                                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    repeat(4) { i ->
+                                        Box(Modifier.size(2.dp,(4+i*3).dp).background(
+                                            MaterialTheme.colorScheme.primary.copy(if(i<bars) 1f else .25f), CircleShape))
+                                    }
+                                }
+                            }
+                            Text(latency(row,state),fontWeight=FontWeight.SemiBold,maxLines=1,fontSize=13.sp)
+                            Text("›",fontSize=22.sp)
+                        } else Icon(Icons.Default.Add,null)
+                    }
+                }
+                Surface(shape=RoundedCornerShape(16.dp),color=glass,border=border,modifier=Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(vertical=if(compact) 5.dp else 10.dp,horizontal=4.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        for (down in listOf(true,false)) {
+                            val rate = if(down) state.speed?.down else state.speed?.up
+                            val total = if(down) state.counters?.rx else state.counters?.tx
+                            val tint = if(down) MaterialTheme.colorScheme.primary else if(dark) Color(0xFF79D4FF) else Color(0xFF126893)
+                            Column(Modifier.weight(1f).padding(horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                Text(tr(if(down) R.string.download_speed else R.string.upload_speed),fontSize=11.sp,maxLines=1)
+                                Text(rate?.let { Formatter.formatShortFileSize(units,it) + "/s" } ?: "—",
+                                    fontSize=13.sp,lineHeight=16.sp,maxLines=1,fontWeight=FontWeight.Bold)
+                                SpeedGraph(samples,down,tint,if(compact) 14.dp else 22.dp)
+                                Text(tr(if(down) R.string.rx else R.string.tx)+" "+(total?.let { "\u2066" + Formatter.formatShortFileSize(units,it) + "\u2069" } ?: "—"),
+                                    maxLines=1,fontSize=11.sp,lineHeight=16.sp)
+                            }
+                            VerticalDivider(Modifier.height(46.dp),color=MaterialTheme.colorScheme.outline.copy(.35f))
+                        }
+                        Column(Modifier.weight(.85f),horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(tr(R.string.time),fontSize=11.sp,maxLines=1)
+                            Text(String.format(Locale.ROOT,"%02d:%02d:%02d",state.seconds/3600,state.seconds/60%60,state.seconds%60),
+                                fontWeight=FontWeight.Bold,maxLines=1,fontSize=13.sp)
+                        }
+                    }
+                }
             }
-            DownloadAll(activity, enabled && !state.busy, inline = true)
+            if(progress) DownloadAll(activity,false,inline=true)
         }
         FitHome {
             val arrangement = Arrangement.spacedBy(gap)
             if (wide) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(.4f), arrangement, Alignment.CenterHorizontally, connection)
-                    Column(Modifier.weight(.6f), arrangement, Alignment.CenterHorizontally, controls)
+                Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(.4f),arrangement,Alignment.CenterHorizontally,connection)
+                    Column(Modifier.weight(.6f),arrangement,Alignment.CenterHorizontally,controls)
                 }
-            } else {
-                Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 10.dp else 18.dp),
-                    arrangement, Alignment.CenterHorizontally) {
-                    connection()
-                    controls()
-                }
-            }
+            } else Column(Modifier.fillMaxWidth().padding(horizontal=if(compact) 10.dp else 14.dp),
+                arrangement,Alignment.CenterHorizontally) { connection(); controls() }
         }
+    }
+}
+
+@Composable
+private fun SpeedGraph(samples: List<Speed>, down: Boolean, tint: Color, height: Dp) {
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        val values = samples.map { if(down) it.down else it.up }
+        val peak = (values.maxOrNull() ?: 0L).coerceAtLeast(1)
+        val line = Path()
+        val base = size.height*.9f
+        line.moveTo(0f,base)
+        values.forEachIndexed { index, value ->
+            line.lineTo(size.width*(31-values.size+index)/30f,base-size.height*.76f*value/peak)
+        }
+        if(values.isEmpty()) line.lineTo(size.width,base)
+        drawPath(line,tint,style=Stroke(1.6.dp.toPx(),join=StrokeJoin.Round))
+        line.lineTo(size.width,size.height)
+        line.lineTo(0f,size.height)
+        line.close()
+        drawPath(line,Brush.verticalGradient(listOf(tint.copy(.36f),Color.Transparent)))
     }
 }
 
@@ -324,15 +415,16 @@ private fun Power(phase: Phase, enabled: Boolean, onClick: () -> Unit) {
             tint.copy((if (active) .25f else .1f) + .1f * pulse), Color.Transparent), radius = r))
         drawCircle(tint.copy(.22f), r * .82f, style = Stroke(1.dp.toPx()))
         drawCircle(surface, r * .71f)
-        drawCircle(Brush.linearGradient(listOf(tint.copy(.19f), tint.copy(.025f))), r * .71f)
-        drawCircle(tint.copy(if (moving) .18f else .58f + .38f * pulse), r * .71f, style = Stroke(3.dp.toPx()))
+        drawCircle(Brush.radialGradient(listOf(tint.copy(.20f), tint.copy(.04f), tint.copy(.32f)), radius = r * .71f), r * .71f)
+        if (active) drawCircle(tint.copy(.17f), r * .70f, style = Stroke(8.dp.toPx()))
+        drawCircle(tint.copy(if (moving) .18f else .78f + .22f * pulse), r * .71f, style = Stroke(3.dp.toPx()))
         if (moving) {
             val edge = Offset(r * .18f, r * .18f)
             drawArc(tint, p * 360f, 96f + 55f * pulse, false, edge,
                 androidx.compose.ui.geometry.Size(r * 1.64f, r * 1.64f), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
         }
         val s = r * .255f
-        val weight = 6.dp.toPx()
+        val weight = (r*.06f).coerceIn(3.dp.toPx(),6.dp.toPx())
         drawArc(tint, -54f, 288f, false, center - Offset(s, s),
             androidx.compose.ui.geometry.Size(2*s, 2*s), style = Stroke(weight, cap = StrokeCap.Round))
         drawLine(tint, center - Offset(0f, 1.22f*s), center - Offset(0f, .18f*s), weight, StrokeCap.Round)
@@ -340,7 +432,7 @@ private fun Power(phase: Phase, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Events() {
+private fun Events(row: Server?,status: Status) {
     val context = LocalContext.current
     val notices = rememberCoroutineScope()
     val export = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -360,10 +452,31 @@ private fun Events() {
         }
     }
     val events by Session.events.collectAsStateWithLifecycle()
-    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Hint(tr(R.string.log_note)) }
-        if (events.isEmpty()) item { Text(tr(R.string.empty_log)) }
-        else item {
+    var filter by rememberSaveable { mutableStateOf(0) }
+    val shown = events.filter { when(filter) {
+        1 -> it.problem == null
+        2 -> it.problem != null
+        else -> true
+    } }
+    val clock = remember { java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT) }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (row != null) item {
+            Panel {
+                Text(location(row),fontWeight=FontWeight.Bold)
+                Text(row.label,maxLines=1,overflow=TextOverflow.Ellipsis)
+                status.tunnelEngine?.let { Hint(if(it==TraceTunnelEngine.AMNEZIAWG) "AmneziaWG" else "WireGuard") }
+                status.tunnelIp?.let { Hint(tr(R.string.tunnel_ip,"\u2066$it\u2069")) }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                listOf(R.string.log_all,R.string.home,R.string.log_errors).forEachIndexed { index, label ->
+                    FilterChip(selected=filter==index,onClick={ filter=index },modifier=Modifier.weight(1f),
+                        label={ Text(tr(label),maxLines=1) })
+                }
+            }
+        }
+        if(events.isNotEmpty()) item {
             Row {
                 TextButton(onClick = {
                     context.getSystemService(android.content.ClipboardManager::class.java)
@@ -373,14 +486,39 @@ private fun Events() {
                 TextButton(onClick = Session::clearHistory) { Text(tr(R.string.clear)) }
             }
         }
-        items(events) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Text(it.stage?.name ?: tr(it.phase.title()))
-                    if (it.problem != null) Hint(tr(it.problem.title()))
-                }
-                Hint(DateFormat.getTimeInstance().format(Date(it.at)))
+        if (shown.isEmpty()) item { Text(tr(R.string.empty_log)) }
+        items(shown) { event ->
+            val stage = event.stage
+            val title = when(stage) {
+                Stage.AWG -> "AmneziaWG"
+                Stage.WG -> "WG"
+                Stage.ResolveEndpoint -> tr(R.string.log_resolve)
+                Stage.DnsConfigured -> tr(R.string.log_dns)
+                Stage.WaitHandshake -> tr(R.string.log_wait)
+                Stage.HandshakeVerified -> tr(R.string.verified)
+                Stage.Retry -> tr(R.string.log_retry)
+                Stage.NetworkChanged -> tr(R.string.log_network)
+                Stage.Route -> tr(R.string.log_route)
+                null -> tr(event.phase.title())
             }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f).padding(vertical=4.dp)) {
+                    Text(title,fontWeight=FontWeight.SemiBold)
+                    event.problem?.let { Hint(tr(it.title())) }
+                    val details = event.details()
+                    if(details.isNotEmpty()) Text("\u2066$details\u2069",fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace,
+                        color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+                }
+                Box(Modifier.fillMaxHeight(),contentAlignment=Alignment.Center) {
+                    VerticalDivider()
+                    Box(Modifier.size(10.dp).background(if(event.problem != null) Color(0xFFFFAA42)
+                        else MaterialTheme.colorScheme.primary,CircleShape))
+                }
+                Text(clock.format(Date(event.at)),fontSize=13.sp,fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+            HorizontalDivider(color=MaterialTheme.colorScheme.outline.copy(.22f))
         }
+        item { Hint(tr(R.string.log_note)) }
     }
 }

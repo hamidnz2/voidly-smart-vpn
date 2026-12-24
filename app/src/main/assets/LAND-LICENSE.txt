@@ -3,3 +3,4 @@ Land polygons in land110.txt are derived from Natural Earth 110m land
 Source: https://www.naturalearthdata.com/
 Adaptation: polygon rings extracted and coordinates rounded to 2 decimal
 places for the traceroute globe. No TeleGeography cable data is included.
+countries110.txt contains polygon rings rounded to two decimals from Natural Earth 110m Admin 0 Countries (public domain). https://www.naturalearthdata.com/

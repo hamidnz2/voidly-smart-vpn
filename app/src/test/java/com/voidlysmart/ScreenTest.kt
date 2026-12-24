@@ -13,10 +13,69 @@ import org.robolectric.annotation.Config
 class ScreenTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
+    private fun waitForLookup(ops: Operations) {
+        ui.waitUntil(5000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            !ops.working.value
+        }
+    }
+
+    private fun availableRegion(city: String) = """
+        {"schema":"voidly-vpn-availability/v1","scope":"node-control-health",
+         "observed_at":"${java.time.Instant.now()}","fresh_for_seconds":15,
+         "regions":[{"id":"test","city":"$city","status":"available"}]}
+    """.trimIndent()
+
+    @Test fun firstConnectionSelectsTheIssuedProfileAndRequestsVpnOnce() {
+        val app = ui.activity.app
+        val ops = Operations()
+        val original = app.settings.value.selected
+        val row = Server("first", "Provider title", byteArrayOf(), false, voidlyRegion = "test")
+        try {
+            ui.runOnIdle {
+                ops.downloadAll(app, connectOnFirst = true, fetch = { availableRegion("Berlin") }) { id, city ->
+                    check(id == row.voidlyRegion && city == "Berlin")
+                    app.repository.dao.save(listOf(row))
+                    row
+                }
+            }
+            waitForLookup(ops)
+            check(ops.batch.value?.added == 1)
+            check(app.settings.value.selected == row.id)
+            check(ops.connectRequests.tryReceive().getOrNull() == row.id)
+            check(ops.connectRequests.tryReceive().isFailure)
+        } finally {
+            app.change { it.copy(selected = original) }
+            kotlinx.coroutines.runBlocking { app.repository.dao.delete(row.id) }
+        }
+    }
+
+    @Test fun regionLookupCanRetryAfterFailure() {
+        val ops = ui.activity.ops
+        ui.runOnIdle { ops.regions { throw java.io.IOException() } }
+        waitForLookup(ops)
+        ui.runOnIdle { ops.regions { availableRegion("Retry") } }
+        waitForLookup(ops)
+        check(ops.regions.value?.cities == listOf("Retry"))
+    }
+
+    @Test fun regionLookupCanRefreshAsSoonAsResultsExpire() {
+        val ops = ui.activity.ops
+        ui.runOnIdle { ops.regions { availableRegion("First") } }
+        waitForLookup(ops)
+        check(ops.regions.value?.cities == listOf("First"))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(16, java.util.concurrent.TimeUnit.SECONDS)
+        check(ops.regions.value == null)
+        ui.runOnIdle { ops.regions { availableRegion("Second") } }
+        waitForLookup(ops)
+        check(ops.regions.value?.cities == listOf("Second"))
+    }
+
     private fun checkFit() {
         ui.onAllNodes(hasScrollAction()).assertCountEquals(0)
         val frame = ui.onNodeWithTag("homeBody").fetchSemanticsNode().boundsInRoot
-        for (text in listOf("Disconnected", "Add servers", "↓ Download", "↑ Upload", "00:00:00", "Get all Voidly profiles")) {
+        for (text in listOf("Disconnected", "Add servers", "↓ Download", "↑ Upload", "00:00:00")) {
             val node = ui.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode()
             val rect = node.boundsInRoot
             check(rect.top >= frame.top - 1 && rect.bottom <= frame.bottom + 1)
@@ -28,7 +87,7 @@ class ScreenTest {
         checkFit()
         ui.runOnIdle { ui.activity.ops.batch.value = BatchState(4, 15, 2, 2, false, R.string.issue_login) }
         checkFit()
-        ui.onNodeWithText("Continue").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Get all Voidly profiles").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "en-rUS-w740dp-h360dp-land")
@@ -48,7 +107,7 @@ class ScreenTest {
     }
 
     @Test fun directDownloadAboutAndOfflineLookup() {
-        ui.onNodeWithText("Get all Voidly profiles").assertExists()
+        ui.onNodeWithText("Get all Voidly profiles").assertDoesNotExist()
         ui.onNodeWithText("Settings").performClick()
         ui.onNodeWithText("About").performScrollTo().assertIsDisplayed()
         val context = ui.activity
@@ -58,6 +117,56 @@ class ScreenTest {
         check(Countries.lookup(context, "2001:200::1", "VPN") == "JP")
         check(Countries.lookup(context, "192.168.1.1", "VPN") == null)
         check(Countries.lookup(context, "node.example.de", "VPN") == "DE")
+    }
+
+    @Test fun telegramImportOffersTheSampleAndRejectsInviteLinks() {
+        ui.onNodeWithText("Servers").performClick()
+        ui.onNodeWithText("Telegram channel").performClick()
+        ui.onNodeWithText(TelegramFeed.SAMPLE).performTextReplacement("https://t.me/+private")
+        ui.onNodeWithText("Import from Telegram").assertIsNotEnabled()
+        ui.onNodeWithText("Cancel").performClick()
+    }
+
+    @Test fun selectAllSkipsConnectedProfile() {
+        val dao = ui.activity.app.repository.dao
+        val rows = listOf("active", "other", "spare").map { Server(it, it, byteArrayOf(), false) }
+        kotlinx.coroutines.runBlocking { dao.save(rows) }
+        try {
+            ui.runOnIdle { Session.publish(Status(Phase.Connected, "active")) }
+            ui.onNodeWithText("Servers").performClick()
+            ui.waitUntil(5000) { ui.onAllNodesWithText("Select multiple").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithText("Select multiple").performScrollTo().performClick()
+            ui.onNodeWithText("Select all").performClick()
+            ui.onNodeWithText("Remove (2)").assertIsEnabled()
+            ui.onNodeWithText("active").assertIsNotEnabled()
+            ui.onNodeWithText("other").assertIsEnabled()
+        } finally {
+            ui.runOnIdle { Session.publish(Status()) }
+            kotlinx.coroutines.runBlocking { rows.forEach { dao.delete(it.id) } }
+        }
+    }
+
+    @Test fun cancellingServerSwitchKeepsCurrentSession() {
+        val dao = ui.activity.app.repository.dao
+        val current = Server("syd", "Sydney 01", byteArrayOf(), false)
+        val other = Server("par", "Paris 02", byteArrayOf(), false)
+        kotlinx.coroutines.runBlocking { dao.save(listOf(current, other)) }
+        try {
+            ui.runOnIdle { Session.publish(Status(Phase.Connecting, current.id)) }
+            ui.onNodeWithText("Servers").performClick()
+            ui.waitUntil(5000) { ui.onAllNodesWithText(other.label).fetchSemanticsNodes().isNotEmpty() }
+            for (phase in listOf(Phase.Connecting, Phase.Reconnecting, Phase.Connected)) {
+                ui.runOnIdle { Session.publish(Status(phase, current.id)) }
+                ui.onNodeWithText(other.label).performScrollTo().performClick()
+                ui.onNodeWithText("Switch and connect").assertIsEnabled()
+                ui.onNodeWithText("Cancel").performClick()
+                ui.onNodeWithText("Change server?").assertDoesNotExist()
+                check(Session.current.value.id == current.id && Session.current.value.phase == phase)
+            }
+        } finally {
+            ui.runOnIdle { Session.publish(Status()) }
+            kotlinx.coroutines.runBlocking { dao.delete(current.id); dao.delete(other.id) }
+        }
     }
 
     @Test fun latencySurvivesNavigationAndMissedProbes() {
@@ -98,7 +207,8 @@ class ScreenTest {
         ui.runOnIdle { check(ui.activity.app.settings.value.mode == Split.Disabled) }
         ui.onNodeWithText("Servers").performClick()
         ui.onNodeWithText("Add servers").performClick()
-        ui.onNodeWithText("Choose files").assertExists()
+        ui.onNodeWithText("Get all Voidly profiles").assertIsDisplayed()
+        ui.onNodeWithText("Choose files").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun persianLogWithEvents() {
@@ -114,9 +224,52 @@ class ScreenTest {
 
     @Test fun chooseEngineFromOneRow() {
         ui.onNodeWithText("Settings").performClick()
-        ui.onNodeWithText("Auto").performScrollTo().performClick()
-        ui.onNodeWithText("AmneziaWG").performClick()
-        ui.runOnIdle { check(ui.activity.app.settings.value.engine == EngineMode.AmneziaWG) }
+        ui.onNodeWithText("AmneziaWG").performScrollTo().performClick()
+        ui.onNodeWithText("Auto").performClick()
+        ui.runOnIdle { check(ui.activity.app.settings.value.engine == EngineMode.Auto) }
+    }
+
+    @Test fun homeMapReplacesTraceTabAndUpdateChecksCanBeDisabled() {
+        ui.onNodeWithTag("geoBackground").assertIsDisplayed()
+        ui.onNodeWithText("Traceroute").assertDoesNotExist()
+        ui.onNodeWithText("GeoTrace").assertDoesNotExist()
+        val map = ui.onNodeWithTag("routeArea").fetchSemanticsNode().boundsInRoot
+        val button = ui.onNodeWithTag("power").fetchSemanticsNode().boundsInRoot
+        check(map.top >= button.bottom && map.height > 0)
+        ui.onNodeWithText("Settings").performClick()
+        ui.onNodeWithText("Automatic update checks").performScrollTo().performClick()
+        ui.runOnIdle { check(!ui.activity.app.settings.value.autoUpdate) }
+        ui.onNodeWithText("Check for updates").performScrollTo().assertIsEnabled()
+        ui.onNodeWithText("Email feedback").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun connectedHomeShowsTotalsAndOnlyPublicAddress() {
+        val route = ConnectionRoute(OriginRecord("IR", 35.7, 51.4, 1, "Tehran"), "192.0.2.9")
+        val status = Status(Phase.Connected, "test-secret", counters = Counters(1, 8192, 4096),
+            seconds = 123, speed = Speed(25, 10), tunnelIp = "10.0.0.7", exitIp = "203.0.113.1", route = route)
+        try {
+            ui.runOnIdle { Session.publish(status) }
+            ui.onNodeWithText("00:02:03").assertIsDisplayed()
+            ui.onNodeWithText("203.0.113.1", substring = true).assertIsDisplayed()
+            ui.onNodeWithText("10.0.0.7", substring = true).assertDoesNotExist()
+            ui.onNodeWithText("Received ", substring = true).assertIsDisplayed()
+            ui.onNodeWithText("Sent ", substring = true).assertIsDisplayed()
+            ui.runOnIdle {
+                Session.note(Stage.Retry, 2500, 2)
+                Session.note(Stage.NetworkChanged, network = LinkKind.Cellular, previous = LinkKind.WiFi)
+                Session.fail(Problem.Timeout)
+                val report = Session.events.value.report()
+                check("2500 ms" in report && "WiFi → Cellular" in report)
+                check(listOf("test-secret", "10.0.0.7", "203.0.113.1", "192.0.2.9").none { it in report })
+                check(Session.samples.value.isEmpty())
+            }
+            ui.onNodeWithText("Activity").performClick()
+            ui.onNodeWithText("Errors").performClick()
+            ui.onNodeWithText("No handshake within 20 seconds.").assertIsDisplayed()
+            ui.onNodeWithText("Network").assertDoesNotExist()
+        } finally {
+            ui.runOnIdle { Session.publish(Status()); Session.clearHistory() }
+        }
     }
 
     @Test fun changeLanguageAndTheme() {
