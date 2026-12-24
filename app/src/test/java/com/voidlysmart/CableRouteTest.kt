@@ -74,6 +74,18 @@ class CableRouteTest {
         assertEquals(2, path.size)
     }
 
+    @Test fun wrongContinentHopIsDropped() {
+        val tehran = TraceLocation("Tehran", 35.69, 51.39)
+        val amsterdam = TraceLocation("Amsterdam", 52.37, 4.90)
+        val singapore = TraceLocation("Singapore", 1.35, 103.82)
+        // GeoIP errors seen on device: Australia on the way to Amsterdam,
+        // the US on the way to Singapore.
+        assertTrue(!plausibleHop(tehran, amsterdam, TraceLocation("Sydney", -33.87, 151.21)))
+        assertTrue(!plausibleHop(tehran, singapore, TraceLocation("Denver", 39.74, -104.99)))
+        assertTrue(plausibleHop(tehran, amsterdam, TraceLocation("Frankfurt", 50.11, 8.68)))
+        assertTrue(plausibleHop(tehran, singapore, TraceLocation("Dubai", 25.20, 55.27)))
+    }
+
     @Test fun failedRecaptureKeepsLastKnownOrigin() {
         val known = OriginRecord("IR", 35.7, 51.4, 1L, "Tehran")
         val newer = OriginRecord("NL", 52.4, 4.9, 2L, "Amsterdam")

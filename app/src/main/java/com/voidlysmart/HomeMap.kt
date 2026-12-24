@@ -140,11 +140,18 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
             }
         }
     }
-    val points = remember(snapshot, origin) {
+    val points = remember(snapshot, origin, exit) {
         buildList {
-            if (origin != null) add(MapPoint(0, TraceLocation(origin.city ?: origin.country, origin.latitude, origin.longitude)))
+            val originPlace = origin?.let { TraceLocation(it.city ?: it.country, it.latitude, it.longitude) }
+            val exitPlace = exit
+            if (originPlace != null) add(MapPoint(0, originPlace))
             snapshot?.hops?.forEach { hop ->
-                if (hop.address != null) hop.location?.let { add(MapPoint(hop.index, it)) }
+                if (hop.address != null) hop.location?.let { place ->
+                    // Drop hops GeoIP placed on the wrong continent.
+                    if (originPlace == null || exitPlace == null || plausibleHop(originPlace, exitPlace, place)) {
+                        add(MapPoint(hop.index, place))
+                    }
+                }
             }
         }
     }

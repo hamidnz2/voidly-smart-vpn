@@ -216,3 +216,24 @@ internal class CableRouter(rings: List<List<Pair<Double, Double>>>) {
 /** A failed or pending origin recapture never erases the last known origin. */
 internal fun retainOrigin(current: OriginRecord?, captured: OriginRecord?): OriginRecord? =
     captured ?: current
+
+/**
+ * GeoIP sometimes places a transit hop on the wrong continent (anycast or
+ * stale data). A hop whose detour makes the trip implausibly long compared
+ * with origin->exit is dropped from the map, so one bad record cannot drag
+ * the whole route across the world. The hop still shows in the replies list.
+ */
+internal fun plausibleHop(origin: TraceLocation, exit: TraceLocation, hop: TraceLocation): Boolean {
+    val direct = haversineKm(origin, exit)
+    val via = haversineKm(origin, hop) + haversineKm(hop, exit)
+    return via <= direct * 1.6 + 1500.0
+}
+
+internal fun haversineKm(a: TraceLocation, b: TraceLocation): Double {
+    val dLat = Math.toRadians(b.latitude - a.latitude)
+    val dLon = Math.toRadians(b.longitude - a.longitude)
+    val s = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+        kotlin.math.cos(Math.toRadians(a.latitude)) * kotlin.math.cos(Math.toRadians(b.latitude)) *
+        kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+    return 6371.0 * 2 * kotlin.math.atan2(kotlin.math.sqrt(s), kotlin.math.sqrt(1 - s))
+}
