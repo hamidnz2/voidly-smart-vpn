@@ -269,7 +269,18 @@ class TunnelService : VpnService() {
                 }
                 if (active != network || origin == null) {
                     network = active
-                    origin = if (active != null && !stopping) TraceOrigin.capture(applicationContext, active) else null
+                    // The origin can only be captured before the tunnel
+                    // starts; a single failed probe must not leave the
+                    // whole connection without an origin marker.
+                    origin = null
+                    if (active != null && !stopping) {
+                        for (probe in 1..3) {
+                            origin = TraceOrigin.capture(applicationContext, active)
+                            if (origin != null || stopping) break
+                            delay(400)
+                        }
+                    }
+                    origin = retainOrigin(TraceOrigin.stored(applicationContext), origin)
                     currentCoroutineContext().ensureActive()
                 }
                 last = attempt(row, profile, settings, origin, network) { connectedAt = SystemClock.elapsedRealtime() }

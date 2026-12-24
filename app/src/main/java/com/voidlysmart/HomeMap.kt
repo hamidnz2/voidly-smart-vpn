@@ -125,7 +125,7 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     val capturedOrigin = if (idle) idleOrigin() else route?.origin
     // A new tunnel attempt may start before its origin is known; keep the
     // last known origin marker instead of letting it vanish between routes.
-    var lastOrigin by remember { mutableStateOf<OriginRecord?>(null) }
+    var lastOrigin by remember { mutableStateOf(TraceOrigin.stored(context)) }
     LaunchedEffect(capturedOrigin) { if (capturedOrigin != null) lastOrigin = capturedOrigin }
     val origin = capturedOrigin ?: lastOrigin
     val rings by produceState<List<List<Pair<Double,Double>>>>(emptyList(), context) {
