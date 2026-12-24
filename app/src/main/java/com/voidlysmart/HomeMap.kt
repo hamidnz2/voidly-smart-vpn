@@ -172,20 +172,37 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
         (points + listOfNotNull(exit?.let { MapPoint(Int.MAX_VALUE, it) })).zipWithNext()
     }
     // Cable-routed polylines (land corridor / submarine crossing), computed
-    // off the main thread. The previous value stays while a new route is
-    // computed, so the line never flashes back to a straight chord.
-    val routed by produceState<List<List<Pair<Double,Double>>>>(emptyList(), router, legs) {
-        if (legs.isNotEmpty()) value = withContext(Dispatchers.Default) {
-            legs.map { (a,b) -> router.route(a.place, b.place) }
+    // off the main thread and tagged with the legs they belong to. A leg
+    // whose routed polyline is not ready yet draws NO line at all: a
+    // straight-chord placeholder would flash first and then be replaced by
+    // the real cable path, which reads as a fake route.
+    val routedState by produceState<Pair<List<Pair<MapPoint,MapPoint>>,List<List<Pair<Double,Double>>>>?>(
+        null, router, legs) {
+        if (legs.isNotEmpty()) {
+            val computed = withContext(Dispatchers.Default) {
+                legs.map { (a,b) -> router.route(a.place, b.place) }
+            }
+            value = legs to computed
         }
     }
+    // Cache per leg so unchanged legs keep their cable path while a changed
+    // leg recomputes; only a leg never routed yet shows nothing.
+    var routedCache by remember {
+        mutableStateOf<Map<Pair<MapPoint,MapPoint>,List<Pair<Double,Double>>>>(emptyMap())
+    }
+    LaunchedEffect(routedState) {
+        routedState?.let { (routedLegs, polylines) ->
+            routedCache = (routedCache + routedLegs.zip(polylines)).entries.toList()
+                .takeLast(64).associate { it.key to it.value }
+        }
+    }
+    val routedReady = legs.all { it in routedCache }
     // Each leg split into land/water runs along its routed polyline, using
     // the same coastline intersection as before for honest coloring.
-    val parts = remember(surface, legs, routed) {
-        legs.mapIndexed { index, (a,b) ->
-            val polyline = routed.getOrNull(index)
-                ?: listOf(a.place.longitude to a.place.latitude,
-                    a.place.longitude + relativeLon(b.place.longitude, a.place.longitude) to b.place.latitude)
+    val parts = remember(surface, legs, routedCache) {
+        legs.map { leg ->
+            // No routed polyline yet -> no runs -> nothing drawn for this leg.
+            val polyline = routedCache[leg] ?: return@map emptyList()
             buildList {
                 for ((p,q) in polyline.zipWithNext()) {
                     val from = TraceLocation("", p.second.coerceIn(-90.0,90.0), relativeLon(p.first,0.0))
@@ -203,11 +220,15 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     }
     val reveal = remember(route) { Animatable(0f) }
     var previous by remember(route) { mutableStateOf(emptyList<Pair<MapPoint,MapPoint>>()) }
-    LaunchedEffect(legs, surface) {
+    LaunchedEffect(legs, surface, routedReady) {
         val shared = previous.zip(legs).takeWhile { it.first == it.second }.size
         previous = legs
         reveal.snapTo(min(shared.toFloat(), reveal.value))
-        if (rings.isNotEmpty()) reveal.animateTo(legs.size.toFloat(), tween(950, easing=LinearOutSlowInEasing))
+        // Advance only once the cable polylines exist, so the animation
+        // draws the routed path itself instead of finishing invisibly
+        // (or on a placeholder) before routing completes.
+        if (rings.isNotEmpty() && routedReady && legs.isNotEmpty())
+            reveal.animateTo(legs.size.toFloat(), tween(950, easing=LinearOutSlowInEasing))
     }
     val density = LocalDensity.current
     val legendHeight = with(density) { (30 * fontScale.coerceAtLeast(1f)).dp }
