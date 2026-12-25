@@ -179,14 +179,19 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
     val latSpan by animateFloatAsState((y.max()-y.min()).toFloat(), tween(850), label="latitude span")
     val surface = remember(rings) { RouteSurface(rings) }
     val router = remember(rings) { CableRouter(rings) }
-    // Wait for the final trace, then draw the cable route through the
-    // real hops once. Drawing while hops arrive reshaped the path again
-    // and again; a direct origin->exit line ignores the actual route
-    // (e.g. Tehran -> Europe -> Singapore -> Tokyo).
+    // While the trace runs, show one faint dashed provisional cable leg
+    // origin -> exit so the map is not empty during a long trace. When
+    // the trace finishes, replace it once with the route through the
+    // real hops (e.g. Tehran -> Europe -> Singapore -> Tokyo).
     val traceDone = snapshot == null || snapshot.status != TraceStatus.RUNNING
-    val legs = remember(points, exit, traceDone) {
-        if (!traceDone) emptyList()
-        else (points + listOfNotNull(exit?.let { MapPoint(Int.MAX_VALUE, it) })).zipWithNext()
+    val provisional = !traceDone
+    val legs = remember(points, exit, traceDone, origin) {
+        if (traceDone) (points + listOfNotNull(exit?.let { MapPoint(Int.MAX_VALUE, it) })).zipWithNext()
+        else {
+            val from = origin?.let { MapPoint(0, TraceLocation(it.city ?: it.country, it.latitude, it.longitude)) }
+            val to = exit?.let { MapPoint(Int.MAX_VALUE, it) }
+            if (from != null && to != null) listOf(from to to) else emptyList()
+        }
     }
     // Cable-routed polylines (land corridor / submarine crossing), computed
     // off the main thread and tagged with the legs they belong to. A leg
@@ -305,7 +310,7 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
             legs.forEachIndexed { index, (a,b) ->
                 val shown = (progress-index).coerceIn(0f,1f)
                 if (shown == 0f) return@forEachIndexed
-                val opacity = if (b.index > a.index+1) .65f else 1f
+                val opacity = (if (b.index > a.index+1) .65f else 1f) * if (provisional) .38f else 1f
                 val runs = parts.getOrNull(index).orEmpty()
                 // Reveal by routed length, not by straight-line fraction.
                 val lengths = runs.map {
@@ -326,7 +331,7 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
                     val fraction = (remaining / lengths[runIndex]).coerceIn(0f,1f)
                     val end = lerp(from, to, fraction)
                     val ink = if (run.land) mint else sea
-                    val effect = if (run.land) null else dash
+                    val effect = if (run.land && !provisional) null else dash
                     drawLine(ink.copy(.13f*opacity),from,end,6.dp.toPx(),StrokeCap.Round,effect)
                     drawLine(ink.copy(opacity),from,end,2.4.dp.toPx(),StrokeCap.Round,effect)
                     // A coast crossing is not a router or a verified landing
@@ -352,7 +357,7 @@ internal fun HomeMap(route: ConnectionRoute?, exitIp: String?, slot: Rect, dark:
             // Real reply hops: ringed dots, clustered when they would overlap
             // so nearby hops stay readable instead of hiding each other.
             val hopPositions = points.mapIndexedNotNull { i, hop ->
-                if (hop.index > 0 && i <= progress) point(hop.place) else null
+                if (hop.index > 0 && (provisional || i <= progress)) point(hop.place) else null
             }
             val clusters = mutableListOf<Pair<Offset,Int>>()
             for (pos in hopPositions) {
