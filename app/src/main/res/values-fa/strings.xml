@@ -254,6 +254,11 @@
     <string name="exit_ip">آی‌پی خروجی  %1$s</string>
     <string name="search_profiles">جست‌وجوی نام کانفیگ یا منطقه</string>
     <string name="update_available">نسخهٔ %1$s</string>
+    <string name="update_banner">به‌روزرسانی %1$s موجود است</string>
+    <string name="update_banner_tap">برای دانلود و نصب بزنید</string>
+    <string name="update_ready_banner">به‌روزرسانی %1$s دانلود شد</string>
+    <string name="update_ready_note">برای نصب به‌روزرسانی تأییدشده بزنید</string>
+    <string name="update_downloading_percent">در حال دانلود به‌روزرسانی… %1$d٪</string>
     <string name="trace_blank">برای استفاده از IPv4 خروجی تونل، مقصد را خالی بگذارید.</string>
     <string name="trace_ip_needed">آی‌پی خروجی تأیید نشده است. IPv4 عمومی یا ‎#ID را وارد کنید.</string>
     <string name="trace_geo_import">ورود نقشهٔ آفلاین شهرها</string>

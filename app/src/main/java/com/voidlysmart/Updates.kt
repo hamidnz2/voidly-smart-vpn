@@ -31,6 +31,17 @@ internal fun updateDue(now: Long, lastCheck: Long) =
 
 internal data class ReleaseAsset(val version: String, val name: String, val size: Long, val sha: String)
 
+/** App-level update state: survives page changes and backgrounding. */
+internal data class UpdateState(
+    val busy: Boolean = false,
+    val progress: Float = 0f,
+    val asset: ReleaseAsset? = null,
+    val ready: Boolean = false,
+    val message: Int = 0,
+    val retry: Boolean = false,
+    val direct: Boolean = false
+)
+
 // Reuse the same version, ABI, size and digest validation after a process restart.
 internal fun ReleaseAsset.releaseJson(): String = JSONObject()
     .put("tag_name", "v$version").put("draft", false).put("prerelease", false)
@@ -220,16 +231,8 @@ internal object Updates {
 @Composable
 internal fun UpdateButton(app: SmartApp, version: String) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val automatic by app.availableUpdate.collectAsState()
-    var asset by remember(automatic) { mutableStateOf(automatic) }
-    var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var message by remember { mutableIntStateOf(0) }
-    var ready by remember { mutableStateOf(false) }
-    var direct by remember { mutableStateOf(false) }
-    var retry by remember { mutableStateOf(false) }
-    val item = asset
+    val state by app.updateState.collectAsState()
+    val item = state.asset
     if (item != null && app.packageName.endsWith(".preview")) {
         Hint(tr(R.string.preview_update, item.version))
         OutlinedButton(onClick = {
@@ -244,58 +247,23 @@ internal fun UpdateButton(app: SmartApp, version: String) {
         return
     }
     if (item != null) Hint(tr(R.string.update_note))
-    if (message != 0) Hint(tr(message))
-    if (busy && item != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-    if (direct) Hint(tr(R.string.direct_used))
-    fun runUpdate(outside: Boolean) {
-        direct = outside
-        retry = false
-        busy = true
-        message = 0
-        scope.launch {
-            try {
-                val network = if (outside) Updates.directNetwork(app) else null
-                if (item == null) {
-                    asset = withContext(Dispatchers.IO) { Updates.check(version, network) }
-                    if (asset == null) message = R.string.update_latest
-                } else {
-                    val file = withContext(Dispatchers.IO) { Updates.download(app,item,network) { progress = it } }
-                    ready = true
-                    if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
-                        message = R.string.update_access
-                        context.startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } else {
-                        val uri = FileProvider.getUriForFile(app,app.packageName + ".update",file)
-                        context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }
-                }
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                val manager = app.getSystemService(ConnectivityManager::class.java)
-                retry = !outside && e is IOException && Session.current.value.phase == Phase.Connected &&
-                    manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-                message = R.string.update_error
-                direct = false
-                asset = null
-                ready = false
-                progress = 0f
-            }
-            finally { busy = false }
-        }
+    if (state.message != 0) Hint(tr(state.message))
+    if (state.busy && item != null) {
+        LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+        Hint(tr(R.string.update_downloading_percent, (state.progress * 100).toInt()))
     }
-    if (retry) {
+    if (state.direct) Hint(tr(R.string.direct_used))
+    if (state.retry) {
         Hint(tr(R.string.direct_note))
-        TextButton(onClick = { runUpdate(true) }) { Text(tr(R.string.direct_retry)) }
+        TextButton(onClick = { app.runUpdate(version, outside = true) }) { Text(tr(R.string.direct_retry)) }
     }
-    OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(),
-        onClick = { runUpdate(item != null && direct) }) {
+    OutlinedButton(enabled = !state.busy, modifier = Modifier.fillMaxWidth(),
+        onClick = { app.runUpdate(version, outside = item != null && state.direct) }) {
         Text(when {
-            busy && item == null -> tr(R.string.update_checking)
-            busy -> tr(R.string.update_download)
+            state.busy && item == null -> tr(R.string.update_checking)
+            state.busy -> tr(R.string.update_download)
             item == null -> tr(R.string.update_check)
-            ready -> tr(R.string.update_install)
+            state.ready -> tr(R.string.update_install)
             else -> tr(R.string.update_get,item.version,(item.size+999999)/1000000)
         })
     }

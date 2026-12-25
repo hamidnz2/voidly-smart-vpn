@@ -90,7 +90,8 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
     val loaded by remember { repo.dao.observe() }.collectAsStateWithLifecycle(null)
     val rows = loaded.orEmpty()
     val status by Session.current.collectAsStateWithLifecycle()
-    val update by app.availableUpdate.collectAsStateWithLifecycle()
+    val updateState by app.updateState.collectAsStateWithLifecycle()
+    val update = updateState.asset
     val working by ops.working.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -129,9 +130,41 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
                         else Image(painterResource(R.drawable.ic_vpn), null, Modifier.size(30.dp))
                         Text(tr(if (page == Page.Home) R.string.app_name else page.title),
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f, fill = page != Page.Home || update != null), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (page == Page.Home) update?.let { item ->
-                            TextButton({ page = Page.Settings }) { Text(tr(R.string.update_available, item.version)) }
+                            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    // Prominent update announcement on Home: version, live
+                    // download progress, tap goes to Settings to install.
+                    if (page == Page.Home && update != null) {
+                        Surface(onClick = { page = Page.Settings },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(Icons.Default.Refresh, null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(tr(if (updateState.ready) R.string.update_ready_banner
+                                                else R.string.update_banner, update.version),
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text(tr(when {
+                                                updateState.busy -> R.string.update_downloading_percent
+                                                updateState.ready -> R.string.update_ready_note
+                                                else -> R.string.update_banner_tap
+                                            }, (updateState.progress * 100).toInt()),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    }
+                                    Text("›", fontSize = 22.sp,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                                if (updateState.busy) LinearProgressIndicator(
+                                    progress = { updateState.progress },
+                                    modifier = Modifier.fillMaxWidth())
+                            }
                         }
                     }
                     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -143,7 +176,11 @@ private fun Dashboard(activity: MainActivity, prefs: Settings) {
                         val active = page == item || (page == Page.Apps && item == Page.Settings) ||
                             (page == Page.Add && item == Page.Servers)
                         NavigationBarItem(selected = active, onClick = { page = item },
-                            icon = { Icon(icons[index], null) }, label = { Text(tr(item.title), maxLines = 1) })
+                            icon = {
+                                if (item == Page.Settings && update != null) {
+                                    BadgedBox(badge = { Badge() }) { Icon(icons[index], null) }
+                                } else Icon(icons[index], null)
+                            }, label = { Text(tr(item.title), maxLines = 1) })
                     }
                 }
             }

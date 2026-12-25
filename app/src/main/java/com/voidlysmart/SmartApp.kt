@@ -4,10 +4,24 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.work.*
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class SmartApp : Application(), Configuration.Provider {
@@ -55,15 +69,81 @@ class SmartApp : Application(), Configuration.Provider {
             .putString("language", s.language).putString("selected", s.selected).apply()
         preferences.value = s
         if (old.autoUpdate != s.autoUpdate && !s.autoUpdate) {
-            availableUpdate.value = null
+            updateState.update { it.copy(asset = null, ready = false) }
             prefs.edit().remove("updateChecked").remove("updateAsset").apply()
         }
         if (old.refresh != s.refresh) schedule(s.refresh)
         if (old.renew != s.renew) scheduleRenewal(s.renew)
     }
 
-    internal val availableUpdate = MutableStateFlow<ReleaseAsset?>(null)
+    internal val updateState = MutableStateFlow(UpdateState())
     private val updateLock = kotlinx.coroutines.sync.Mutex()
+
+    // Application-scoped: an update check/download keeps running when the
+    // user leaves the Settings page or backgrounds the app (process alive),
+    // instead of dying with the page's composition.
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    internal fun runUpdate(version: String, outside: Boolean) {
+        if (updateState.value.busy) return
+        val item = updateState.value.asset
+        updateState.update { it.copy(direct = outside, retry = false, busy = true, message = 0) }
+        appScope.launch {
+            try {
+                val network = if (outside) Updates.directNetwork(this@SmartApp) else null
+                if (item == null) {
+                    val found = withContext(Dispatchers.IO) { Updates.check(version, network) }
+                    updateState.update {
+                        it.copy(asset = found,
+                            message = if (found == null) R.string.update_latest else 0)
+                    }
+                } else {
+                    val file = withContext(Dispatchers.IO) {
+                        Updates.download(this@SmartApp, item, network) { fraction ->
+                            updateState.update { s ->
+                                if ((fraction * 100).toInt() != (s.progress * 100).toInt() || fraction >= 1f)
+                                    s.copy(progress = fraction) else s
+                            }
+                        }
+                    }
+                    updateState.update { it.copy(ready = true, progress = 1f) }
+                    launchInstall(file)
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                val manager = getSystemService(ConnectivityManager::class.java)
+                val canRetry = !outside && e is IOException &&
+                    Session.current.value.phase == Phase.Connected &&
+                    manager.getNetworkCapabilities(manager.activeNetwork)
+                        ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                updateState.update {
+                    it.copy(retry = canRetry, message = R.string.update_error,
+                        direct = false, asset = null, ready = false, progress = 0f)
+                }
+            } finally {
+                updateState.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    private fun launchInstall(file: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                updateState.update { it.copy(message = R.string.update_access) }
+                startActivity(Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } else {
+                val uri = FileProvider.getUriForFile(this, "$packageName.update", file)
+                startActivity(Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        } catch (_: Exception) {
+            // Background activity start may be blocked; the ready state and
+            // banner remain, and tapping Install in Settings retries this.
+            updateState.update { it.copy(message = R.string.update_ready_note) }
+        }
+    }
 
     internal suspend fun checkForUpdatesIfDue() {
         if (!settings.value.autoUpdate || !updateLock.tryLock()) return
@@ -72,12 +152,12 @@ class SmartApp : Application(), Configuration.Provider {
             val version = packageManager.getPackageInfo(packageName, 0).versionName ?: return
             if (!updateDue(now, prefs.getLong("updateChecked", 0))) {
                 val cached = prefs.getString("updateAsset", null)
-                if (cached != null) availableUpdate.value = Updates.select(cached, version, android.os.Build.SUPPORTED_ABIS.toList())
+                if (cached != null) updateState.update { it.copy(asset = Updates.select(cached, version, android.os.Build.SUPPORTED_ABIS.toList())) }
                 return
             }
             val result = withContext(Dispatchers.IO) { Updates.check(version, null) }
             if (settings.value.autoUpdate) {
-                availableUpdate.value = result
+                updateState.update { it.copy(asset = result) }
                 prefs.edit().putLong("updateChecked", now)
                     .putString("updateAsset", result?.releaseJson()).apply()
             }

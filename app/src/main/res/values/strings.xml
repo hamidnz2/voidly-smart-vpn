@@ -254,6 +254,11 @@
     <string name="exit_ip">Exit IP  %1$s</string>
     <string name="search_profiles">Search by profile or region</string>
     <string name="update_available">Update %1$s</string>
+    <string name="update_banner">Update %1$s is available</string>
+    <string name="update_banner_tap">Tap to download and install</string>
+    <string name="update_ready_banner">Update %1$s downloaded</string>
+    <string name="update_ready_note">Tap to install the verified update</string>
+    <string name="update_downloading_percent">Downloading update… %1$d%%</string>
     <string name="trace_blank">Leave blank to use the current VPN exit IPv4.</string>
     <string name="trace_ip_needed">No verified VPN exit IPv4. Enter a public IPv4 or #ID.</string>
     <string name="trace_geo_import">Import offline city map</string>
